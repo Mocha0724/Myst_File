@@ -1,0 +1,696 @@
+/* 怪谈档案馆 前端逻辑 —— 无框架，纯原生 */
+(function () {
+  'use strict';
+  const D = window.GUAI_DATA;
+  const SERIES = ['大洛山系列', '槐坡村系列', '异常克星系列'];
+  const LS_KEY = 'guai_archive_v1';
+
+  // ---------- 状态与持久化 ----------
+  let user = load();
+  function load() {
+    try { return Object.assign({ notes: [], annos: {}, edits: {} }, JSON.parse(localStorage.getItem(LS_KEY) || '{}')); }
+    catch (e) { return { notes: [], annos: {}, edits: {} }; }
+  }
+  function save() { localStorage.setItem(LS_KEY, JSON.stringify(user)); }
+  function K(name) {
+    const base = JSON.parse(JSON.stringify(D.knowledge[name] || []));
+    const ed = user.edits[name] || {};
+    base.forEach(x => { if (ed[x.id]) Object.assign(x, ed[x.id]); });
+    (ed.__added || []).forEach(x => base.push(x));
+    (ed.__deleted || []).forEach(id => { const i = base.findIndex(y => y.id === id); if (i >= 0) base.splice(i, 1); });
+    return base;
+  }
+  function saveEdit(name, item) {
+    user.edits[name] = user.edits[name] || {};
+    user.edits[name][item.id] = Object.assign({}, user.edits[name][item.id], item);
+    save();
+  }
+  function addItem(name, item) {
+    user.edits[name] = user.edits[name] || {};
+    user.edits[name].__added = user.edits[name].__added || [];
+    user.edits[name].__added.push(item);
+    save();
+  }
+
+  const $ = s => document.querySelector(s);
+  const $$ = s => Array.from(document.querySelectorAll(s));
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+  // ---------- 轻量 Markdown 渲染 ----------
+  function md(src) {
+    if (!src) return '';
+    const lines = src.split('\n');
+    let out = '', inOl = false, inUl = false;
+    const closeLists = () => { if (inOl) { out += '</ol>'; inOl = false; } if (inUl) { out += '</ul>'; inUl = false; } };
+    const inline = t => esc(t)
+      .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+      .replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
+    for (let raw of lines) {
+      let l = raw.replace(/\s+$/, '');
+      const h = l.match(/^(#{1,3})\s+(.*)$/);
+      if (h) { closeLists(); out += `<h${h[1].length}>${inline(h[2])}</h${h[1].length}>`; continue; }
+      if (/^\s*>\s?/.test(l)) { closeLists(); out += `<blockquote>${inline(l.replace(/^\s*>\s?/, ''))}</blockquote>`; continue; }
+      const ol = l.match(/^\s*\d+[\.．]\s*(.*)$/);
+      if (ol) { if (inUl) { out += '</ul>'; inUl = false; } if (!inOl) { out += '<ol>'; inOl = true; } out += `<li>${inline(ol[1])}</li>`; continue; }
+      const ul = l.match(/^\s*[-*•]\s+(.*)$/);
+      if (ul) { if (inOl) { out += '</ol>'; inOl = false; } if (!inUl) { out += '<ul>'; inUl = true; } out += `<li>${inline(ul[1])}</li>`; continue; }
+      if (l.trim() === '') { closeLists(); continue; }
+      closeLists();
+      out += `<p>${inline(l)}</p>`;
+    }
+    closeLists();
+    return out;
+  }
+
+  // ---------- 章节目录 ----------
+  const articles = D.articles;
+  const byId = Object.fromEntries(articles.map(a => [a.id, a]));
+  let currentId = null;
+  let openSeries = { '大洛山系列': true, '槐坡村系列': false, '异常克星系列': false };
+
+  function renderChapters() {
+    const filter = $('#seriesFilter').value;
+    const box = $('#chapterList');
+    box.innerHTML = '';
+    for (const series of SERIES) {
+      const arts = articles.filter(a => a.series === series && (filter === 'all' || filter === series));
+      if (!arts.length) continue;
+      const g = document.createElement('div'); g.className = 'series-group';
+      const open = openSeries[series] || filter !== 'all';
+      g.innerHTML = `<div class="series-title ${open ? 'open' : ''}">${series}<span class="series-count">${arts.length}</span></div>`;
+      const list = document.createElement('div');
+      list.style.display = open ? 'block' : 'none';
+      arts.forEach(a => {
+        const d = document.createElement('div');
+        d.className = 'chapter' + (a.id === currentId ? ' active' : '');
+        d.dataset.id = a.id;
+        const m = a.title.match(/\(([^)]+)\)/);
+        const no = m ? m[1] : '';
+        const rest = a.title.replace(/\([^)]+\)/, '').replace(series, '').trim();
+        d.innerHTML = `<span class="ch-no">${esc(no)}</span>${esc(rest)}`;
+        d.onclick = () => openArticle(a.id);
+        list.appendChild(d);
+      });
+      g.appendChild(list);
+      g.querySelector('.series-title').onclick = () => {
+        openSeries[series] = !openSeries[series];
+        list.style.display = openSeries[series] ? 'block' : 'none';
+        g.querySelector('.series-title').classList.toggle('open', openSeries[series]);
+      };
+      box.appendChild(g);
+    }
+  }
+
+  function openArticle(id) {
+    currentId = id;
+    const a = byId[id];
+    if (!a) return;
+    $$('.chapter').forEach(c => c.classList.toggle('active', c.dataset.id === id));
+    const el = $('#view-reader');
+    el.innerHTML = `
+      <div class="reader-wrap">
+        <article class="reader-article">
+          <h1 class="reader-title">${esc(a.title)}</h1>
+          <div class="reader-meta">
+            <span>系列：${esc(a.series)}</span><span>作者：八爪小喵</span>
+            <span>约 ${esc(a.words)} 字</span>
+            <a href="${esc(a.source)}" target="_blank" rel="noopener">查看原文 ↗</a>
+          </div>
+          <div class="reader-body">${md(a.body)}</div>
+        </article>
+        <div class="reader-side">
+          <div class="side-card">
+            <h4>本篇信息</h4>
+            <div class="mini-label">文章 ID</div><div class="mini-value">${esc(a.id)}</div>
+            <div class="mini-label">类型</div><div class="mini-value">${esc(a.type)}</div>
+            <div class="mini-label">来源</div><div class="mini-value">B站专栏 · 大洛山怪谈宇宙合集</div>
+          </div>
+          <div class="side-card">
+            <h4>我的批注</h4>
+            <textarea id="annoInput" placeholder="记录对此章节的疑问、推测…" style="width:100%;min-height:70px;background:var(--bg);border:1px solid var(--line);color:var(--text);padding:8px;border-radius:5px;font-size:12px;outline:none"></textarea>
+            <button class="btn primary" id="annoAdd" style="width:100%;margin-top:8px">添加批注</button>
+            <div class="anno-list" id="annoList"></div>
+          </div>
+        </div>
+      </div>`;
+    $('#annoAdd').onclick = () => {
+      const v = $('#annoInput').value.trim(); if (!v) return;
+      user.annos[id] = user.annos[id] || [];
+      user.annos[id].push({ text: v, time: Date.now() });
+      save(); $('#annoInput').value = ''; renderAnnos(); toast('批注已保存');
+    };
+    renderAnnos();
+    switchView('reader');
+  }
+  function renderAnnos() {
+    const box = $('#annoList'); if (!box) return;
+    const list = user.annos[currentId] || [];
+    box.innerHTML = list.length ? list.map((n, i) =>
+      `<div class="anno"><span class="del" data-i="${i}">✕</span>${esc(n.text)}<time>${new Date(n.time).toLocaleString('zh-CN')}</time></div>`
+    ).join('') : '<div class="mini-label">暂无批注</div>';
+    box.querySelectorAll('.del').forEach(b => b.onclick = () => {
+      user.annos[currentId].splice(+b.dataset.i, 1); save(); renderAnnos();
+    });
+  }
+
+  // ---------- 视图切换 ----------
+  function switchView(v) {
+    $$('.tab').forEach(t => t.classList.toggle('active', t.dataset.view === v));
+    $$('.view').forEach(s => s.classList.toggle('active', s.id === 'view-' + v));
+    $('#sidebar').style.display = v === 'reader' ? 'flex' : 'none';
+    if (v === 'reader' && !currentId) openArticle(articles[0].id);
+    if (v === 'timeline') renderTimeline();
+    if (v === 'entities') renderEntities();
+    if (v === 'clues') renderClues();
+    if (v === 'rules') renderRules();
+    if (v === 'notes') renderNotes();
+    if (v === 'graph') renderGraph();
+    if (v === 'search') renderSearch();
+    $('#main').scrollTop = 0;
+  }
+  $$('.tab').forEach(t => t.onclick = () => switchView(t.dataset.view));
+  $('#seriesFilter').onchange = renderChapters;
+
+  // ---------- 通用小构件 ----------
+  function srcTags(x) {
+    return `<div class="tl-sources">${(x.sources || []).map(s => `<span class="tag" data-src="${esc(s)}">原文 ${esc(s)}</span>`).join('')}</div>`;
+  }
+  function editBtn(id) { return `<span class="mini-edit" data-edit="${esc(id)}">编辑</span>`; }
+  function seriesRail(prefix, items) {
+    return `<nav class="series-rail">${SERIES.map((s, i) => {
+      const n = items.filter(x => x.series === s).length;
+      return `<button data-target="${prefix}-${s}" class="${i === 0 ? 'active' : ''}">${s}<span>${n}</span></button>`;
+    }).join('')}</nav>`;
+  }
+  function bindRail(el) {
+    el.querySelectorAll('.series-rail button').forEach(b => b.onclick = () => {
+      const t = document.getElementById(b.dataset.target);
+      if (t) t.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      el.querySelectorAll('.series-rail button').forEach(x => x.classList.toggle('active', x === b));
+    });
+  }
+  function sectionHead(series, title, subtitle, count) {
+    return `<div class="section-head"><div><h3>${esc(title)}</h3><p>${esc(subtitle)}</p></div><span class="section-count">${count} 条</span></div>`;
+  }
+
+  // ---------- 时间线：三系列专属布局 ----------
+  const PHASES = ['凌晨', '早上', '上午', '中午', '下午', '傍晚', '晚上', '深夜', '全天'];
+  function enrichTimeline(list) {
+    return list.map(t => {
+      const o = Object.assign({}, t);
+      if (o.series === '大洛山系列') {
+        const m = String(o.time).match(/(\d+)\s*步/);
+        const t = String(o.time);
+        o.anchor = m ? +m[1] : (t.includes('结局') ? 10002 : t.includes('异常后期') ? 10001 : t.includes('终点') ? 10000 : 0);
+      } else if (o.series === '槐坡村系列') {
+        const m = String(o.time).match(/第\s*(-?\d+)\s*日/);
+        o.anchor = m ? +m[1] : 99;
+        o.phase = PHASES.find(p => String(o.time).includes(p)) || '全天';
+      } else {
+        const map = { '第一挑战': 1, '第二挑战': 2, '第三挑战': 3, '最终节目': 4 };
+        o.anchor = map[o.time] || 4;
+      }
+      return o;
+    });
+  }
+
+  function renderTimeline() {
+    const el = $('#view-timeline');
+    const items = enrichTimeline(K('timeline'));
+    let html = `<div class="view-head"><div><h2>时间线</h2><div class="sub">每个系列采用适合它的叙事结构：登山步道 / 日历日轴 / 关卡流程</div></div></div>`;
+    html += seriesRail('tl', items);
+
+    // —— 大洛山：登山步道路径 ——
+    const daluo = items.filter(x => x.series === '大洛山系列').sort((a, b) => a.anchor - b.anchor);
+    html += `<section class="series-section" id="tl-大洛山系列">
+      ${sectionHead('大洛山系列', '大洛山 · 登山步道', '以「步数」为刻度，从起点向终点的递进；告示的篡改与反转沿路径展开', daluo.length)}
+      <div class="trail">`;
+    daluo.forEach(t => {
+      const terminal = t.anchor === 10000 || String(t.time).includes('结局');
+      const deep = t.anchor >= 6000 && t.anchor < 10000;
+      html += `<div class="trail-stop ${terminal ? 'terminal' : deep ? 'deep' : ''}">
+        <div class="trail-spine"><div class="trail-dot"></div><div class="trail-anchor">${esc(t.time)}</div></div>
+        <div class="trail-card">
+          <div class="card-head"><h4>${esc(t.title)}</h4>${editBtn(t.id)}</div>
+          <p>${esc(t.desc)}</p>${srcTags(t)}
+        </div>
+      </div>`;
+    });
+    html += `</div></section>`;
+
+    // —— 槐坡村：日历日轴 ——
+    const huai = items.filter(x => x.series === '槐坡村系列');
+    const dayMap = {};
+    huai.forEach(t => { (dayMap[t.anchor] = dayMap[t.anchor] || []).push(t); });
+    const days = Object.keys(dayMap).map(Number).sort((a, b) => a - b);
+    const criticalDays = { 0: '大雾升起', 6: '山泉组覆灭', 7: '安国寺沦陷', 10: '真相广播' };
+    html += `<section class="series-section" id="tl-槐坡村系列">
+      ${sectionHead('槐坡村系列', '槐坡村 · 十日纪事', '以「第 N 日」为轴，一日内按凌晨→深夜排列；关键转折日高亮', huai.length)}
+      <div class="day-axis">`;
+    days.forEach(d => {
+      const evs = dayMap[d].sort((a, b) => PHASES.indexOf(a.phase) - PHASES.indexOf(b.phase));
+      const crit = criticalDays[d];
+      html += `<div class="day-group ${crit ? 'critical' : ''}">
+        <div class="day-head"><div class="day-num">第 ${d} 日</div>${crit ? `<span class="day-flag">${crit}</span>` : ''}</div>
+        <div class="day-events">`;
+      evs.forEach(e => {
+        html += `<div class="day-event">
+          <div class="ev-phase">${esc(e.phase)}</div>
+          <div class="ev-body"><div class="card-head"><h4>${esc(e.title)}</h4>${editBtn(e.id)}</div>
+          <p>${esc(e.desc)}</p>${srcTags(e)}</div>
+        </div>`;
+      });
+      html += `</div></div>`;
+    });
+    html += `</div></section>`;
+
+    // —— 异常克星：关卡流程 ——
+    const yc = items.filter(x => x.series === '异常克星系列').sort((a, b) => a.anchor - b.anchor);
+    const stageNames = { 1: '废弃海洋馆', 2: '雨林信仰之路', 3: '七峰寺索道', 4: '最终节目' };
+    const stageNums = { 1: '01', 2: '02', 3: '03', 4: 'FIN' };
+    html += `<section class="series-section" id="tl-异常克星系列">
+      ${sectionHead('异常克星系列', '异常克星 · 挑战流程', '以「挑战关卡」为阶段，从海洋馆到最终节目的推进', yc.length)}
+      <div class="stage-flow">`;
+    yc.forEach((t, i) => {
+      html += `<div class="stage">
+        <div class="stage-top"><span class="stage-no">${stageNums[t.anchor] || '?'}</span><span class="stage-name">${stageNames[t.anchor] || esc(t.time)}</span></div>
+        <div class="card-head"><h4>${esc(t.title)}</h4>${editBtn(t.id)}</div>
+        <p>${esc(t.desc)}</p>${srcTags(t)}
+      </div>`;
+      if (i < yc.length - 1) html += `<div class="stage-link">›</div>`;
+    });
+    html += `</div></section>`;
+
+    el.innerHTML = html;
+    bindRail(el);
+    bindSources(el);
+    bindEdits(el, 'timeline', renderTimeline);
+  }
+
+  // ---------- 实体谱：按系列分组布局 ----------
+  const ENT_GROUPS = {
+    '大洛山系列': [
+      { name: '山神庙系', ids: ['e-shanshen', 'e-miao', 'e-wen'] },
+      { name: '异常实体', ids: ['e-shangui'] },
+      { name: '大洛村', ids: ['e-cun', 'e-caicai'] },
+      { name: '景区势力', ids: ['e-jingqu', 'e-hotel', 'e-boss'] },
+      { name: '调查方', ids: ['e-baoan'] },
+      { name: '幕后黑手', ids: ['e-author'] },
+    ],
+    '槐坡村系列': [
+      { name: '执勤局小队', ids: ['e-qian', 'e-kun', 'e-xunjia', 'e-genjia', 'e-genyi', 'e-xiashi'] },
+      { name: '异常实体', ids: ['e-huaishen', 'e-dahuaishu', 'e-yingzi', 'e-zhaoying', 'e-dawu'] },
+      { name: '异常物品与知识', ids: ['e-jingzi', 'e-yuyin', 'e-quanshui', 'e-heiyaoshi', 'e-zhenxiang'] },
+    ],
+    '异常克星系列': [
+      { name: '选手与主持', ids: ['e-xuan shou', 'e-zhuchiren'] },
+      { name: '论坛与组织', ids: ['e-yiwenhui', 'e-saike'] },
+      { name: '神祇与概念', ids: ['e-yushe', 'e-shenjiao', 'e-kongxuan', 'e-nakelalage', 'e-linghun'] },
+      { name: '力量与载体', ids: ['e-wanyou'] },
+    ],
+  };
+  function entCard(x) {
+    return `<div class="entity-card">
+      <span class="edit" data-edit="${esc(x.id)}">编辑</span>
+      <div class="type">${esc(x.type)} · ${esc(x.series)}</div>
+      <h3>${esc(x.name)}</h3>
+      <div class="faction">阵营：${esc(x.faction || '—')}</div>
+      <div class="desc">${esc(x.desc)}</div>
+      <div class="srcs">${(x.sources || []).map(s => `<span class="tag" data-src="${esc(s)}">${esc(s)}</span>`).join('')}</div>
+    </div>`;
+  }
+  function groupEntities(items, series) {
+    const groups = ENT_GROUPS[series] || [];
+    const used = new Set();
+    const out = groups.map(g => {
+      const list = items.filter(x => g.ids.includes(x.id));
+      list.forEach(x => used.add(x.id));
+      return { name: g.name, list };
+    });
+    const rest = items.filter(x => !used.has(x.id));
+    if (rest.length) out.push({ name: '其他', list: rest });
+    return out.filter(g => g.list.length);
+  }
+  function factionGrid(groups) {
+    return `<div class="faction-grid">${groups.map((g, i) => `
+      <div class="faction-block" style="--fc:${['#c8a45c','#c96f6f','#7fb08a','#7c9fc0','#8b7fb0','#c98fa0'][i % 6]}">
+        <div class="faction-head">${esc(g.name)}<span>${g.list.length}</span></div>
+        <div class="entity-grid">${g.list.map(entCard).join('')}</div>
+      </div>`).join('')}</div>`;
+  }
+  function renderEntities() {
+    const el = $('#view-entities');
+    const items = K('entities');
+    let html = `<div class="view-head"><div><h2>实体谱</h2><div class="sub">按系列分组：势力格局 / 对立阵营 / 角色概念</div></div><button class="btn primary" id="addEntity">+ 新增实体</button></div>`;
+    html += seriesRail('en', items);
+
+    // 大洛山：势力阵营
+    const dl = items.filter(x => x.series === '大洛山系列');
+    html += `<section class="series-section" id="en-大洛山系列">
+      ${sectionHead('大洛山系列', '大洛山 · 势力格局', '按阵营聚合：山神庙系 / 大洛村 / 景区 / 调查方 / 幕后黑手', dl.length)}
+      ${factionGrid(groupEntities(dl, '大洛山系列'))}
+    </section>`;
+
+    // 槐坡村：对立阵营
+    const hp = items.filter(x => x.series === '槐坡村系列');
+    const g = groupEntities(hp, '槐坡村系列');
+    const human = g.find(x => x.name === '执勤局小队') || { list: [] };
+    const anomaly = g.find(x => x.name === '异常实体') || { list: [] };
+    const others = g.filter(x => !['执勤局小队', '异常实体'].includes(x.name));
+    html += `<section class="series-section" id="en-槐坡村系列">
+      ${sectionHead('槐坡村系列', '槐坡村 · 对立阵营', '执勤局小队 ↔ 异常实体：影子替代与「真相」攻防', hp.length)}
+      <div class="opposition">
+        <div class="oppo-side human"><div class="oppo-title">执勤局 · 调查方</div><div class="entity-grid">${human.list.map(entCard).join('')}</div></div>
+        <div class="oppo-vs"><span>VS</span><small>照影 / 真相</small></div>
+        <div class="oppo-side anomaly"><div class="oppo-title">异常实体 · 槐神侧</div><div class="entity-grid">${anomaly.list.map(entCard).join('')}</div></div>
+      </div>
+      ${others.length ? `<div class="oppo-others"><div class="faction-head">异常物品与知识</div><div class="entity-grid">${others.flatMap(x => x.list).map(entCard).join('')}</div></div>` : ''}
+    </section>`;
+
+    // 异常克星：角色概念
+    const yc = items.filter(x => x.series === '异常克星系列');
+    html += `<section class="series-section" id="en-异常克星系列">
+      ${sectionHead('异常克星系列', '异常克星 · 角色与概念', '选手主持 / 论坛组织 / 神祇概念 / 力量载体', yc.length)}
+      ${factionGrid(groupEntities(yc, '异常克星系列'))}
+    </section>`;
+
+    el.innerHTML = html;
+    bindRail(el);
+    bindSources(el);
+    bindEdits(el, 'entities', renderEntities);
+    $('#addEntity').onclick = () => editItem('entities', null, renderEntities);
+  }
+
+  // ---------- 线索板：按系列分区 ----------
+  function clueCard(x, st) {
+    return `<div class="clue-card" data-s="${esc(st)}">
+      <h4>${esc(x.title)}</h4>
+      <div class="content">${esc(x.content)}</div>
+      <div class="foot">
+        <select data-status="${esc(x.id)}">${['未解', '存疑', '已解'].map(o => `<option ${o === st ? 'selected' : ''}>${o}</option>`).join('')}</select>
+        ${editBtn(x.id)}
+      </div>
+      ${srcTags(x)}
+    </div>`;
+  }
+  function renderClues() {
+    const el = $('#view-clues');
+    const items = K('clues');
+    let html = `<div class="view-head"><div><h2>线索板</h2><div class="sub">每个系列独立分区，区内按「未解 / 存疑 / 已解」分栏</div></div><button class="btn primary" id="addClue">+ 新增线索</button></div>`;
+    html += seriesRail('cl', items);
+    SERIES.forEach(s => {
+      const list = items.filter(x => x.series === s);
+      if (!list.length) return;
+      html += `<section class="series-section" id="cl-${s}">
+        ${sectionHead(s, s + ' · 线索', '把谜题显式化，标注状态并关联原文出处', list.length)}
+        <div class="kanban">`;
+      ['未解', '存疑', '已解'].forEach(st => {
+        const sub = list.filter(x => x.status === st);
+        html += `<div class="kan-col"><h3>${st}<span class="count">${sub.length}</span></h3>`;
+        sub.forEach(x => { html += clueCard(x, st); });
+        html += `</div>`;
+      });
+      html += `</div></section>`;
+    });
+    el.innerHTML = html;
+    bindRail(el);
+    bindSources(el);
+    bindEdits(el, 'clues', renderClues);
+    el.querySelectorAll('[data-status]').forEach(s => s.onchange = () => {
+      saveEdit('clues', { id: s.dataset.status, status: s.value }); renderClues();
+    });
+    $('#addClue').onclick = () => editItem('clues', null, renderClues);
+  }
+
+  // ---------- 规则拆解 ----------
+  function renderRules() {
+    const el = $('#view-rules');
+    const items = K('rules');
+    let html = `<div class="view-head"><div><h2>规则拆解</h2><div class="sub">表层含义 vs 隐藏含义 —— 规则怪谈的核心读法</div></div><button class="btn primary" id="addRule">+ 新增规则</button></div>`;
+    html += seriesRail('ru', items);
+    SERIES.forEach(s => {
+      const list = items.filter(x => x.series === s);
+      if (!list.length) return;
+      html += `<section class="series-section" id="ru-${s}">
+        ${sectionHead(s, s + ' · 规则', '矛盾处往往就是真相入口', list.length)}
+        <table class="rule-table"><thead><tr><th style="width:20%">出处</th><th style="width:22%">规则原文</th><th>表层含义</th><th>隐藏含义 / 真实机制</th><th style="width:50px"></th></tr></thead><tbody>`;
+      list.forEach(x => {
+        html += `<tr>
+          <td>${esc(x.source)}</td><td class="rule-text">${esc(x.text)}</td>
+          <td>${esc(x.surface)}</td><td>${esc(x.hidden)}</td>
+          <td><span class="mini-edit" data-edit="${esc(x.id)}" style="color:var(--dim);cursor:pointer">编辑</span></td>
+        </tr>`;
+      });
+      html += `</tbody></table></section>`;
+    });
+    el.innerHTML = html;
+    bindRail(el);
+    bindEdits(el, 'rules', renderRules);
+    $('#addRule').onclick = () => editItem('rules', null, renderRules);
+  }
+
+  // ---------- 笔记 ----------
+  function renderNotes() {
+    const el = $('#view-notes');
+    let html = `<div class="view-head"><div><h2>我的笔记</h2><div class="sub">自由记录 · 支持标签检索 · 本地保存</div></div><button class="btn primary" id="addNote">+ 新建笔记</button></div>`;
+    html += `<div class="note-toolbar"><input id="noteSearch" placeholder="按标题 / 标签 / 内容筛选笔记…"></div><div class="notes-grid" id="notesGrid"></div>`;
+    el.innerHTML = html;
+    const draw = (kw = '') => {
+      const grid = $('#notesGrid');
+      const list = user.notes.filter(n => !kw || (n.title + n.tags + n.body).toLowerCase().includes(kw.toLowerCase()));
+      grid.innerHTML = list.length ? list.map(n => `<div class="note-card">
+        <div class="note-tags">${String(n.tags || '').split(',').filter(Boolean).map(t => `<span class="tag">${esc(t.trim())}</span>`).join('')}</div>
+        <h4>${esc(n.title)}</h4><div class="body">${esc(n.body)}</div>
+        <div class="foot"><span>${new Date(n.time).toLocaleString('zh-CN')}</span>
+          <span><span class="mini-edit" data-edit="${esc(n.id)}" style="cursor:pointer;margin-right:8px">编辑</span><span class="del" data-del="${esc(n.id)}" style="cursor:pointer">删除</span></span></div>
+      </div>`).join('') : '<div class="empty">还没有笔记，点右上角新建一条吧</div>';
+      grid.querySelectorAll('[data-edit]').forEach(b => b.onclick = () => editNote(user.notes.find(x => x.id === b.dataset.edit)));
+      grid.querySelectorAll('[data-del]').forEach(b => b.onclick = () => {
+        user.notes = user.notes.filter(x => x.id !== b.dataset.del); save(); renderNotes();
+      });
+    };
+    $('#noteSearch').oninput = e => draw(e.target.value);
+    $('#addNote').onclick = () => editNote(null);
+    function editNote(note) {
+      openModal(note ? '编辑笔记' : '新建笔记', [
+        { k: 'title', label: '标题', v: note ? note.title : '' },
+        { k: 'tags', label: '标签（用逗号分隔）', v: note ? note.tags : '' },
+        { k: 'body', label: '内容', v: note ? note.body : '', type: 'textarea' },
+      ], v => {
+        if (note) Object.assign(note, v, { time: Date.now() });
+        else user.notes.unshift(Object.assign({ id: uid(), time: Date.now() }, v));
+        save(); renderNotes(); toast('笔记已保存');
+      });
+    }
+    draw();
+  }
+
+  // ---------- 关系图谱：按系列切换 ----------
+  let graphSeries = '大洛山系列';
+  function renderGraph() {
+    const el = $('#view-graph');
+    const ents = K('entities'), rels = K('relations');
+    const nodes = ents.filter(x => x.series === graphSeries);
+    const ids = new Set(nodes.map(n => n.id));
+    const edges = rels.filter(r => ids.has(r.source) && ids.has(r.target));
+    let html = `<div class="view-head"><div><h2>关系图谱</h2><div class="sub">按系列单独成图 · 拖拽节点 · 点击编辑实体</div></div></div>`;
+    html += `<div class="graph-tabs">${SERIES.map(s => `<button data-gs="${s}" class="${s === graphSeries ? 'active' : ''}">${s}<span>${ents.filter(x => x.series === s).length}</span></button>`).join('')}</div>`;
+    html += `<div class="graph-wrap"><svg id="graphSvg" viewBox="0 0 1000 620"></svg>
+      <div class="graph-legend">${[...new Set(nodes.map(n => n.type))].map(t => `<span><i class="dot" style="background:${typeColor(t)}"></i>${esc(t)}</span>`).join('')}
+      <span class="legend-tip">悬停连线查看关系 · 拖动节点调整布局</span></div></div>`;
+    el.innerHTML = html;
+    el.querySelectorAll('[data-gs]').forEach(b => b.onclick = () => { graphSeries = b.dataset.gs; renderGraph(); });
+    drawGraph(nodes, edges);
+  }
+  function typeColor(t) {
+    const map = { '神祇': '#c8a45c', '异常实体': '#c96f6f', '地点': '#7c9fc0', '地点/设施': '#7c9fc0',
+      '地点/组织': '#6fa8a0', '组织': '#8b7fb0', '组织/小队': '#8b7fb0', '人物': '#c98fa0',
+      '人物/组织': '#c98fa0', '异常物品': '#7fb08a', '异常物品/系统': '#7fb08a', '法阵/知识': '#9a9a6f',
+      '知识/广播': '#9a9a6f', '现象/能力': '#b07f9a', '异常程序': '#b07f9a', '概念': '#8a8f9a',
+      '概念/领域': '#8a8f9a', '概念/力量': '#8a8f9a', '组织/论坛': '#8b7fb0', '群体': '#c98fa0' };
+    return map[t] || '#8a8f9a';
+  }
+  function drawGraph(nodes, edges) {
+    const svg = $('#graphSvg'); if (!svg) return;
+    const W = 1000, H = 620, cx = W / 2, cy = H / 2, R = Math.min(W, H) * 0.38;
+    nodes.forEach((n, i) => {
+      const ang = (i / nodes.length) * Math.PI * 2;
+      n.x = cx + Math.cos(ang) * R * (0.5 + Math.random() * 0.5);
+      n.y = cy + Math.sin(ang) * R * (0.5 + Math.random() * 0.5);
+      n.vx = 0; n.vy = 0;
+    });
+    for (let step = 0; step < 160; step++) {
+      for (let i = 0; i < nodes.length; i++) for (let j = i + 1; j < nodes.length; j++) {
+        const a = nodes[i], b = nodes[j];
+        let dx = b.x - a.x, dy = b.y - a.y, d2 = dx * dx + dy * dy || 1;
+        const f = 1400 / d2, d = Math.sqrt(d2);
+        a.vx -= f * dx / d; a.vy -= f * dy / d; b.vx += f * dx / d; b.vy += f * dy / d;
+      }
+      edges.forEach(e => {
+        const a = nodes.find(n => n.id === e.source), b = nodes.find(n => n.id === e.target);
+        if (!a || !b) return;
+        const dx = b.x - a.x, dy = b.y - a.y, d = Math.sqrt(dx * dx + dy * dy) || 1;
+        const f = (d - 120) * 0.008;
+        a.vx += f * dx / d; a.vy += f * dy / d; b.vx -= f * dx / d; b.vy -= f * dy / d;
+      });
+      nodes.forEach(n => {
+        n.vx += (cx - n.x) * 0.002; n.vy += (cy - n.y) * 0.002;
+        n.x += n.vx * 0.6; n.y += n.vy * 0.6;
+        n.vx *= 0.82; n.vy *= 0.82;
+        n.x = Math.max(50, Math.min(W - 50, n.x)); n.y = Math.max(30, Math.min(H - 30, n.y));
+      });
+    }
+    let s = '';
+    edges.forEach(e => {
+      const a = nodes.find(n => n.id === e.source), b = nodes.find(n => n.id === e.target);
+      if (!a || !b) return;
+      s += `<line class="graph-edge" x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}"><title>${esc(e.label)}</title></line>`;
+    });
+    nodes.forEach(n => {
+      const c = typeColor(n.type), r = 9;
+      s += `<g class="graph-node" data-id="${esc(n.id)}" transform="translate(${n.x},${n.y})">
+        <circle r="${r}" fill="${c}"/><text y="${r + 13}">${esc(n.name.length > 7 ? n.name.slice(0, 6) + '…' : n.name)}</text>
+        <title>${esc(n.name)} · ${esc(n.type)}</title></g>`;
+    });
+    svg.innerHTML = s;
+    let drag = null;
+    svg.querySelectorAll('.graph-node').forEach(g => {
+      g.onmousedown = e => { drag = g; e.preventDefault(); };
+      g.onclick = () => { const n = nodes.find(x => x.id === g.dataset.id); if (n) openEntityModal(n); };
+    });
+    svg.onmousemove = e => {
+      if (!drag) return;
+      const pt = svg.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY;
+      const p = pt.matrixTransform(svg.getScreenCTM().inverse());
+      drag.setAttribute('transform', `translate(${p.x},${p.y})`);
+    };
+    svg.onmouseup = () => drag = null;
+    svg.onmouseleave = () => drag = null;
+  }
+  function openEntityModal(n) {
+    openModal(n.name, [
+      { k: 'name', label: '名称', v: n.name }, { k: 'type', label: '类型', v: n.type },
+      { k: 'faction', label: '阵营', v: n.faction }, { k: 'desc', label: '描述', v: n.desc, type: 'textarea' },
+    ], v => { saveEdit('entities', Object.assign({ id: n.id }, v)); renderGraph(); toast('已保存'); });
+  }
+
+  // ---------- 检索 ----------
+  function renderSearch(q) {
+    const el = $('#view-search');
+    q = (q == null ? $('#globalSearch').value : q).trim();
+    let html = `<div class="view-head"><div><h2>检索</h2><div class="sub">跨原文 / 实体 / 线索 / 规则 / 笔记全文搜索</div></div></div>`;
+    if (!q) { el.innerHTML = html + '<div class="empty">请输入关键词，例如「不要回头」「影子」「羽蛇」</div>'; return; }
+    const res = [];
+    articles.forEach(a => {
+      const i = a.body.toLowerCase().indexOf(q.toLowerCase());
+      if (i >= 0) res.push({ kind: '原文', title: a.title, text: snippet(a.body, i, q.length), src: a.id });
+    });
+    ['entities', 'timeline', 'clues', 'rules'].forEach(name => {
+      K(name).forEach(x => {
+        if (JSON.stringify(x).toLowerCase().includes(q.toLowerCase())) {
+          res.push({ kind: ({ entities: '实体', timeline: '时间线', clues: '线索', rules: '规则' })[name],
+            title: x.name || x.title || x.text, text: (x.desc || x.content || x.hidden || '').slice(0, 180), src: null });
+        }
+      });
+    });
+    user.notes.forEach(n => {
+      if ((n.title + n.body + n.tags).toLowerCase().includes(q.toLowerCase()))
+        res.push({ kind: '笔记', title: n.title, text: n.body.slice(0, 180), src: null });
+    });
+    html += `<div class="search-summary">找到 ${res.length} 条与「${esc(q)}」相关的结果</div>`;
+    html += res.slice(0, 100).map(r => `<div class="result-card">
+      <div class="kind">${esc(r.kind)}${r.src ? ' · ' + esc(r.src) : ''}</div>
+      <h4>${r.src ? `<span style="cursor:pointer;color:var(--accent2)" data-src="${esc(r.src)}">${esc(r.title)}</span>` : esc(r.title)}</h4>
+      <p>${r.text}</p></div>`).join('') || '<div class="empty">没有匹配结果</div>';
+    el.innerHTML = html;
+    bindSources(el);
+  }
+  function snippet(text, i, len) {
+    const s = Math.max(0, i - 40), e = Math.min(text.length, i + len + 120);
+    let out = esc(text.slice(s, e));
+    const kw = esc($('#globalSearch').value.trim());
+    if (kw) out = out.replace(new RegExp(kw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'), m => `<mark>${m}</mark>`);
+    return '…' + out + '…';
+  }
+  $('#globalSearch').addEventListener('keydown', e => { if (e.key === 'Enter') switchView('search'); });
+
+  // ---------- 事件绑定小工具 ----------
+  function bindSources(root) {
+    root.querySelectorAll('[data-src]').forEach(t => t.onclick = () => openArticle(t.dataset.src));
+  }
+  function bindEdits(root, name, rerender) {
+    root.querySelectorAll('[data-edit]').forEach(b => b.onclick = () => editItem(name, b.dataset.edit, rerender));
+  }
+
+  // ---------- 通用编辑弹窗 ----------
+  let modalOnSave = null;
+  function openModal(title, fields, onSave) {
+    $('#modalTitle').textContent = title;
+    $('#modalBody').innerHTML = fields.map(f => `<div class="field">
+      <label>${esc(f.label)}</label>
+      ${f.type === 'textarea'
+        ? `<textarea data-k="${f.k}">${esc(f.v || '')}</textarea>`
+        : `<input data-k="${f.k}" value="${esc(f.v || '')}">`}
+    </div>`).join('');
+    modalOnSave = onSave;
+    $('#modalBackdrop').hidden = false;
+  }
+  function closeModal() { $('#modalBackdrop').hidden = true; modalOnSave = null; }
+  $('#modalClose').onclick = closeModal;
+  $('#modalCancel').onclick = closeModal;
+  $('#modalBackdrop').onclick = e => { if (e.target === $('#modalBackdrop')) closeModal(); };
+  $('#modalSave').onclick = () => {
+    const v = {};
+    $$('#modalBody [data-k]').forEach(el => v[el.dataset.k] = el.value.trim());
+    if (modalOnSave) modalOnSave(v);
+    closeModal();
+  };
+  function editItem(name, id, rerender) {
+    const item = id ? K(name).find(x => x.id === id) : null;
+    const schema = {
+      timeline: [['time', '时间标记'], ['title', '标题'], ['desc', '描述', 'textarea'], ['sources', '来源ID（逗号分隔）']],
+      entities: [['name', '名称'], ['type', '类型'], ['faction', '阵营'], ['series', '系列'], ['desc', '描述', 'textarea'], ['sources', '来源ID（逗号分隔）']],
+      clues: [['title', '标题'], ['status', '状态（未解/存疑/已解）'], ['series', '系列'], ['content', '内容', 'textarea'], ['sources', '来源ID（逗号分隔）']],
+      rules: [['source', '出处'], ['text', '规则原文'], ['surface', '表层含义'], ['hidden', '隐藏含义', 'textarea'], ['series', '系列']],
+    }[name] || [];
+    const fields = schema.map(([k, label, type]) => {
+      let v = item ? (Array.isArray(item[k]) ? item[k].join(',') : item[k]) : '';
+      if (!item && k === 'series') v = '大洛山系列';
+      if (!item && k === 'status') v = '未解';
+      return { k, label, v, type };
+    });
+    openModal(item ? '编辑' : '新增', fields, v => {
+      if (v.sources !== undefined) v.sources = v.sources.split(',').map(s => s.trim()).filter(Boolean);
+      const obj = Object.assign({}, item || { id: uid() }, v);
+      if (item) saveEdit(name, obj); else addItem(name, obj);
+      rerender(); toast('已保存');
+    });
+  }
+
+  // ---------- 导入导出 ----------
+  $('#exportBtn').onclick = () => {
+    const blob = new Blob([JSON.stringify(user, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+    a.download = '怪谈档案馆-我的数据.json'; a.click(); URL.revokeObjectURL(a.href);
+    toast('已导出');
+  };
+  $('#importBtn').onclick = () => $('#importFile').click();
+  $('#importFile').onchange = e => {
+    const f = e.target.files[0]; if (!f) return;
+    const r = new FileReader();
+    r.onload = () => { try { user = Object.assign({ notes: [], annos: {}, edits: {} }, JSON.parse(r.result)); save(); toast('导入成功'); location.reload(); }
+      catch (err) { toast('文件格式错误'); } };
+    r.readAsText(f);
+  };
+
+  function uid() { return 'u' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
+  let toastTimer;
+  function toast(msg) {
+    const t = $('#toast'); t.textContent = msg; t.hidden = false;
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => t.hidden = true, 1800);
+  }
+
+  // ---------- 启动 ----------
+  renderChapters();
+  openArticle(articles[0].id);
+})();

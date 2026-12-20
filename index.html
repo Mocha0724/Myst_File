@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>怪谈档案馆 · 大洛山怪谈宇宙</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark">卷</span>
+      <div>
+        <div class="brand-title">怪谈档案馆</div>
+        <div class="brand-sub">大洛山怪谈宇宙 · 资料整理与线索分析台</div>
+      </div>
+    </div>
+    <div class="topbar-right">
+      <div class="search-box">
+        <input id="globalSearch" type="text" placeholder="全局搜索：原文 / 实体 / 线索 / 规则…" autocomplete="off">
+        <span class="search-hint">回车搜索</span>
+      </div>
+      <button class="icon-btn" id="exportBtn" title="导出我的笔记与标注">导出</button>
+      <button class="icon-btn" id="importBtn" title="导入数据">导入</button>
+      <input type="file" id="importFile" accept="application/json" hidden>
+    </div>
+  </header>
+
+  <nav class="tabs" id="tabs">
+    <button class="tab active" data-view="reader">原文库</button>
+    <button class="tab" data-view="timeline">时间线</button>
+    <button class="tab" data-view="entities">实体谱</button>
+    <button class="tab" data-view="clues">线索板</button>
+    <button class="tab" data-view="rules">规则拆解</button>
+    <button class="tab" data-view="notes">笔记</button>
+    <button class="tab" data-view="graph">关系图谱</button>
+    <button class="tab" data-view="search">检索</button>
+  </nav>
+
+  <div class="body">
+    <aside class="sidebar" id="sidebar">
+      <div class="sidebar-head">
+        <span>章节目录</span>
+        <select id="seriesFilter" class="mini-select">
+          <option value="all">全部系列</option>
+          <option value="大洛山系列">大洛山系列</option>
+          <option value="槐坡村系列">槐坡村系列</option>
+          <option value="异常克星系列">异常克星系列</option>
+        </select>
+      </div>
+      <div id="chapterList" class="chapter-list"></div>
+    </aside>
+
+    <main class="main" id="main">
+      <section class="view active" id="view-reader"></section>
+      <section class="view" id="view-timeline"></section>
+      <section class="view" id="view-entities"></section>
+      <section class="view" id="view-clues"></section>
+      <section class="view" id="view-rules"></section>
+      <section class="view" id="view-notes"></section>
+      <section class="view" id="view-graph"></section>
+      <section class="view" id="view-search"></section>
+    </main>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="modalBackdrop" hidden>
+  <div class="modal" id="modal">
+    <div class="modal-head">
+      <h3 id="modalTitle">编辑</h3>
+      <button class="icon-btn" id="modalClose">✕</button>
+    </div>
+    <div class="modal-body" id="modalBody"></div>
+    <div class="modal-foot">
+      <button class="btn ghost" id="modalCancel">取消</button>
+      <button class="btn primary" id="modalSave">保存</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast" hidden></div>
+
+<script src="data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
