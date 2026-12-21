@@ -161,6 +161,7 @@
     if (v === 'reader' && !currentId) openArticle(articles[0].id);
     if (v === 'timeline') renderTimeline();
     if (v === 'stages') renderStages();
+    if (v === 'abilities') renderAbilities();
     if (v === 'entities') renderEntities();
     if (v === 'clues') renderClues();
     if (v === 'rules') renderRules();
@@ -401,6 +402,58 @@
     el.querySelectorAll('[data-stage-i]').forEach(b => b.onclick = () => {
       stageCurrent = +b.dataset.stageI; renderStages(); $('#main').scrollTop = 0;
     });
+  }
+
+  // ---------- 异常克星 · 人物能力（能力档案 / 战绩矩阵 / 能力×异常交互） ----------
+  function renderAbilities() {
+    const el = $('#view-abilities');
+    const abs = D.knowledge.abilities || [];
+    const matrix = D.knowledge.scoreMatrix || { columns: [], rows: [] };
+    const inter = D.knowledge.interactions || [];
+    const stageName = { 0: '序幕', 1: '海洋馆', 2: '雨林', 3: '七峰寺', 4: '终章' };
+    let html = `<div class="view-head"><div><h2>人物能力 · 能力 × 异常</h2><div class="sub">异常克星的冲突 = 人物能力 × 异常规则 的交错：谁能做什么、做了什么、对上了什么</div></div></div>`;
+
+    html += `<h4 class="sp-section-title">人物能力档案<span>${abs.length} 人 / 组织</span></h4><div class="ability-grid">`;
+    abs.forEach(a => {
+      html += `<div class="ability-card">
+        <div class="ab-head"><h5>${esc(a.name)}</h5><span class="ab-kind">${esc(a.kind)}</span></div>
+        <div class="ab-role">${esc(a.role)}</div>
+        <div class="ab-tags">${(a.tags || []).map(t => `<span class="tag">${esc(t)}</span>`).join('')}</div>
+        <p class="ab-summary">${esc(a.summary)}</p>
+        <div class="ab-abilities">${(a.abilities || []).map(x => `<div class="ab-item"><b>${esc(x.name)}</b><span>${esc(x.desc)}</span></div>`).join('')}</div>
+        <div class="ab-records">${(a.records || []).map(r => `<span>${esc(r)}</span>`).join('')}</div>
+        ${a.key ? `<p class="ab-key"><b>关键行动</b>${esc(a.key)}</p>` : ''}
+        ${a.limit ? `<p class="ab-limit"><b>限制 / 代价</b>${esc(a.limit)}</p>` : ''}
+      </div>`;
+    });
+    html += `</div>`;
+
+    html += `<h4 class="sp-section-title">战绩矩阵<span>三个阶段的名次 · 解密完整度 · 节目组评估幸存率</span></h4>`;
+    html += `<div class="matrix-wrap"><table class="matrix-table"><thead><tr><th>选手</th><th>类型</th>${matrix.columns.map(c => `<th>${esc(c)}</th>`).join('')}<th>备注</th></tr></thead><tbody>`;
+    matrix.rows.forEach(r => {
+      html += `<tr><td class="mx-name">${esc(r.name)}</td><td><span class="mx-kind">${esc(r.kind)}</span></td>`;
+      r.cells.forEach(c => {
+        const cls = c.includes('第1名') ? 'mx-best' : (/死亡|失败|淘汰|迷失|—/.test(c) ? 'mx-bad' : '');
+        html += `<td class="${cls}">${esc(c)}</td>`;
+      });
+      html += `<td class="mx-rate">${esc(r.rate)}</td><td class="mx-note">${esc(r.note)}</td></tr>`;
+    });
+    html += `</tbody></table></div>`;
+
+    html += `<h4 class="sp-section-title">能力 × 异常 交互<span>${inter.length} 条</span></h4><table class="rule-table inter-table"><thead><tr><th style="width:7%">阶段</th><th style="width:17%">人物 / 能力</th><th style="width:15%">遭遇的异常</th><th>如何交互</th><th style="width:23%">结果</th></tr></thead><tbody>`;
+    inter.forEach(x => {
+      html += `<tr>
+        <td><span class="inter-stage">${esc(stageName[x.stage] || '')}</span></td>
+        <td><b class="inter-who">${esc(x.who)}</b><br><span class="inter-ability">${esc(x.ability)}</span></td>
+        <td class="inter-anomaly">${esc(x.anomaly)}</td>
+        <td>${esc(x.how)}</td>
+        <td>${esc(x.outcome)}${srcTags(x)}</td>
+      </tr>`;
+    });
+    html += `</tbody></table>`;
+
+    el.innerHTML = html;
+    bindSources(el);
   }
 
   // ---------- 实体谱：按系列分组布局 ----------

@@ -390,6 +390,45 @@ button,input,select,textarea{font-family:inherit}
 .sp-nav{display:flex;justify-content:space-between;gap:12px;margin-top:24px}
 .sp-nav .btn{max-width:48%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
+/* ===== 人物能力（能力档案 / 战绩矩阵 / 能力×异常） ===== */
+.ability-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(360px,1fr));gap:14px}
+.ability-card{background:var(--panel);border:1px solid var(--line);border-top:3px solid var(--accent);border-radius:8px;padding:14px 16px}
+.ab-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.ab-head h5{margin:0;font-size:15px;color:#f0e6d2}
+.ab-kind{font-size:10px;color:var(--accent2);border:1px solid var(--line);padding:1px 7px;border-radius:9px;white-space:nowrap}
+.ab-role{font-size:11px;color:var(--blue);margin-top:4px}
+.ab-tags{display:flex;gap:5px;flex-wrap:wrap;margin:9px 0}
+.ab-summary{font-size:12px;color:var(--muted);line-height:1.7;margin:0 0 10px}
+.ab-abilities{display:flex;flex-direction:column;gap:7px;margin-bottom:10px}
+.ab-item{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:7px 10px;display:flex;flex-direction:column;gap:3px}
+.ab-item b{font-size:12px;color:#f0d79a}
+.ab-item span{font-size:11.5px;color:var(--muted);line-height:1.65}
+.ab-records{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:9px}
+.ab-records span{font-size:10.5px;color:var(--green);background:rgba(127,176,138,.08);border:1px solid rgba(127,176,138,.25);padding:2px 8px;border-radius:10px}
+.ab-key,.ab-limit{font-size:11.5px;line-height:1.65;margin:6px 0 0;color:var(--muted)}
+.ab-key b,.ab-limit b{display:inline-block;margin-right:8px;font-size:10px;letter-spacing:1px}
+.ab-key b{color:var(--accent2)}
+.ab-limit b{color:var(--red)}
+
+.matrix-wrap{overflow-x:auto}
+.matrix-table{width:100%;border-collapse:collapse;background:var(--panel);border-radius:8px;overflow:hidden}
+.matrix-table th,.matrix-table td{border-bottom:1px solid var(--line);padding:9px 12px;text-align:left;font-size:12px;white-space:nowrap}
+.matrix-table th{background:var(--bg2);color:var(--accent2);font-size:11px;letter-spacing:.5px;position:sticky;top:0}
+.matrix-table td{color:var(--muted)}
+.mx-name{color:#f0e6d2;font-weight:600}
+.mx-kind{font-size:10px;color:var(--dim);border:1px solid var(--line);padding:1px 6px;border-radius:9px}
+.mx-best{color:var(--accent2) !important;font-weight:600;background:rgba(200,164,92,.07)}
+.mx-bad{color:var(--dim) !important}
+.mx-rate{color:var(--blue) !important;font-variant-numeric:tabular-nums}
+.mx-note{white-space:normal !important;font-size:11px !important;color:var(--dim) !important}
+
+.inter-table td{font-size:12px;line-height:1.65}
+.inter-stage{font-size:10px;color:var(--accent2);border:1px solid var(--line);padding:2px 7px;border-radius:9px;white-space:nowrap}
+.inter-who{color:#f0e6d2;font-size:12.5px}
+.inter-ability{color:var(--accent2);font-size:11px}
+.inter-anomaly{color:var(--red) !important}
+.inter-table .tl-sources{margin-top:5px}
+
 @media(max-width:900px){
   .sidebar{width:220px}.search-box input{width:200px}
   .reader-wrap{flex-direction:column}.reader-side{width:100%}
