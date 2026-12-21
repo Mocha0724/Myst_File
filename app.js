@@ -198,15 +198,19 @@
   function enrichTimeline(list) {
     return list.map(t => {
       const o = Object.assign({}, t);
+      const time = String(o.time);
       if (o.series === '大洛山系列') {
-        const m = String(o.time).match(/(\d+)\s*步/);
-        const t = String(o.time);
-        o.anchor = m ? +m[1] : (t.includes('结局') ? 10002 : t.includes('异常后期') ? 10001 : t.includes('终点') ? 10000 : 0);
+        if (o.anchor == null) {
+          const m = time.match(/(\d+)\s*步/);
+          o.anchor = m ? +m[1] : (time.includes('结局') ? 10002 : time.includes('异常后期') ? 10001 : time.includes('终点') ? 10000 : 0);
+        }
       } else if (o.series === '槐坡村系列') {
-        const m = String(o.time).match(/第\s*(-?\d+)\s*日/);
-        o.anchor = m ? +m[1] : 99;
-        o.phase = PHASES.find(p => String(o.time).includes(p)) || '全天';
-      } else {
+        if (o.anchor == null) {
+          const m = time.match(/第\s*(-?\d+)\s*日/);
+          o.anchor = m ? +m[1] : 999;
+        }
+        o.phase = PHASES.find(p => time.includes(p)) || '全天';
+      } else if (o.anchor == null) {
         const map = { '第一挑战': 1, '第二挑战': 2, '第三挑战': 3, '最终节目': 4 };
         o.anchor = map[o.time] || 4;
       }
@@ -220,12 +224,15 @@
     let html = `<div class="view-head"><div><h2>时间线</h2><div class="sub">每个系列采用适合它的叙事结构：登山步道 / 日历日轴 / 关卡流程</div></div></div>`;
     html += seriesRail('tl', items);
 
-    // —— 大洛山：登山步道路径 ——
-    const daluo = items.filter(x => x.series === '大洛山系列').sort((a, b) => a.anchor - b.anchor);
+    // ===== 大洛山：步道线 + 幕后计划线 + 执勤记录线 =====
+    const dl = items.filter(x => x.series === '大洛山系列');
+    const dlTrail = dl.filter(x => (x.track || '步道') === '步道').sort((a, b) => a.anchor - b.anchor);
+    const dlBehind = dl.filter(x => x.track === '幕后').sort((a, b) => a.anchor - b.anchor);
+    const dlDuty = dl.filter(x => x.track === '执勤').sort((a, b) => a.anchor - b.anchor);
     html += `<section class="series-section" id="tl-大洛山系列">
-      ${sectionHead('大洛山系列', '大洛山 · 登山步道', '以「步数」为刻度，从起点向终点的递进；告示的篡改与反转沿路径展开', daluo.length)}
+      ${sectionHead('大洛山系列', '大洛山 · 登山步道', `步道线 ${dlTrail.length} 站 · 幕后计划 ${dlBehind.length} 条 · 执勤记录 ${dlDuty.length} 条`, dl.length)}
       <div class="trail">`;
-    daluo.forEach(t => {
+    dlTrail.forEach(t => {
       const terminal = t.anchor === 10000 || String(t.time).includes('结局');
       const deep = t.anchor >= 6000 && t.anchor < 10000;
       html += `<div class="trail-stop ${terminal ? 'terminal' : deep ? 'deep' : ''}">
@@ -236,22 +243,57 @@
         </div>
       </div>`;
     });
-    html += `</div></section>`;
+    html += `</div>`;
 
-    // —— 槐坡村：日历日轴 ——
-    const huai = items.filter(x => x.series === '槐坡村系列');
+    if (dlBehind.length) {
+      const doneN = dlBehind.filter(x => x.done).length;
+      html += `<div class="subsection">
+        <div class="subsection-head"><h4>幕后计划线 · 某人的笔记</h4><span>18 项计划中已完成 ${doneN} 项</span></div>
+        <div class="plan-grid">`;
+      dlBehind.forEach(x => {
+        const isRule = x.anchor >= 19;
+        html += `<div class="plan-card ${x.done ? 'done' : ''} ${isRule ? 'wide' : ''}">
+          <div class="plan-no">${isRule ? '规' : (x.done ? '✓' : '□')}</div>
+          <div class="plan-body">
+            <div class="plan-idx">${esc(x.time)}${editBtn(x.id)}</div>
+            <h5>${esc(x.title)}</h5>
+            <p>${esc(x.desc)}</p>${srcTags(x)}
+          </div>
+        </div>`;
+      });
+      html += `</div></div>`;
+    }
+
+    if (dlDuty.length) {
+      html += `<div class="subsection">
+        <div class="subsection-head"><h4>执勤方记录 · 通讯 / 音频 / 后记</h4><span>${dlDuty.length} 条</span></div>
+        <div class="duty-list">`;
+      dlDuty.forEach(x => {
+        html += `<div class="duty-card">
+          <div class="duty-time">${esc(x.time)}${editBtn(x.id)}</div>
+          <h5>${esc(x.title)}</h5>
+          <p>${esc(x.desc)}</p>${srcTags(x)}
+        </div>`;
+      });
+      html += `</div></div>`;
+    }
+    html += `</section>`;
+
+    // ===== 槐坡村：日历日轴 + 后续 =====
+    const huai = items.filter(x => x.series === '槐坡村系列' && x.track !== '后续');
+    const huaiAfter = items.filter(x => x.series === '槐坡村系列' && x.track === '后续');
     const dayMap = {};
     huai.forEach(t => { (dayMap[t.anchor] = dayMap[t.anchor] || []).push(t); });
     const days = Object.keys(dayMap).map(Number).sort((a, b) => a - b);
-    const criticalDays = { 0: '大雾升起', 6: '山泉组覆灭', 7: '安国寺沦陷', 10: '真相广播' };
+    const criticalDays = { 0: '大雾升起', 5: '镜子介入', 6: '山泉组覆灭', 7: '安国寺沦陷', 10: '真相广播' };
     html += `<section class="series-section" id="tl-槐坡村系列">
-      ${sectionHead('槐坡村系列', '槐坡村 · 十日纪事', '以「第 N 日」为轴，一日内按凌晨→深夜排列；关键转折日高亮', huai.length)}
+      ${sectionHead('槐坡村系列', '槐坡村 · 十日纪事', `第 -3 日 → 第 10 日，一日内按凌晨→深夜排列，共 ${huai.length} 个事件节点`, huai.length)}
       <div class="day-axis">`;
     days.forEach(d => {
       const evs = dayMap[d].sort((a, b) => PHASES.indexOf(a.phase) - PHASES.indexOf(b.phase));
       const crit = criticalDays[d];
       html += `<div class="day-group ${crit ? 'critical' : ''}">
-        <div class="day-head"><div class="day-num">第 ${d} 日</div>${crit ? `<span class="day-flag">${crit}</span>` : ''}</div>
+        <div class="day-head"><div class="day-num">第 ${d} 日</div>${crit ? `<span class="day-flag">${crit}</span>` : ''}<div class="day-cnt">${evs.length} 条</div></div>
         <div class="day-events">`;
       evs.forEach(e => {
         html += `<div class="day-event">
@@ -262,22 +304,47 @@
       });
       html += `</div></div>`;
     });
-    html += `</div></section>`;
+    html += `</div>`;
+    if (huaiAfter.length) {
+      html += `<div class="subsection">
+        <div class="subsection-head"><h4>后续 · 三仙篇与终章</h4><span>槐神篇之后的故事</span></div>
+        <div class="duty-list">`;
+      huaiAfter.forEach(x => {
+        html += `<div class="duty-card">
+          <div class="duty-time">${esc(x.time)}${editBtn(x.id)}</div>
+          <h5>${esc(x.title)}</h5>
+          <p>${esc(x.desc)}</p>${srcTags(x)}
+        </div>`;
+      });
+      html += `</div></div>`;
+    }
+    html += `</section>`;
 
-    // —— 异常克星：关卡流程 ——
-    const yc = items.filter(x => x.series === '异常克星系列').sort((a, b) => a.anchor - b.anchor);
-    const stageNames = { 1: '废弃海洋馆', 2: '雨林信仰之路', 3: '七峰寺索道', 4: '最终节目' };
-    const stageNums = { 1: '01', 2: '02', 3: '03', 4: 'FIN' };
+    // ===== 异常克星：阶段流程（每阶段多个事件） =====
+    const yc = items.filter(x => x.series === '异常克星系列');
+    const stages = [
+      { a: 0, no: '00', name: '序幕 · 海选与入场' },
+      { a: 1, no: '01', name: '第一挑战 · 废弃海洋馆' },
+      { a: 2, no: '02', name: '第二挑战 · 雨林信仰之路' },
+      { a: 3, no: '03', name: '第三挑战 · 七峰寺索道' },
+      { a: 4, no: 'FIN', name: '终章 · 后日谈与尾声' },
+    ].filter(st => yc.some(x => x.anchor === st.a));
     html += `<section class="series-section" id="tl-异常克星系列">
-      ${sectionHead('异常克星系列', '异常克星 · 挑战流程', '以「挑战关卡」为阶段，从海洋馆到最终节目的推进', yc.length)}
-      <div class="stage-flow">`;
-    yc.forEach((t, i) => {
-      html += `<div class="stage">
-        <div class="stage-top"><span class="stage-no">${stageNums[t.anchor] || '?'}</span><span class="stage-name">${stageNames[t.anchor] || esc(t.time)}</span></div>
-        <div class="card-head"><h4>${esc(t.title)}</h4>${editBtn(t.id)}</div>
-        <p>${esc(t.desc)}</p>${srcTags(t)}
-      </div>`;
-      if (i < yc.length - 1) html += `<div class="stage-link">›</div>`;
+      ${sectionHead('异常克星系列', '异常克星 · 挑战流程', `从海选序幕到后日谈，共 ${stages.length} 个阶段、${yc.length} 个事件节点`, yc.length)}
+      <div class="stage-list">`;
+    stages.forEach(st => {
+      const evs = yc.filter(x => x.anchor === st.a);
+      html += `<div class="stage-block">
+        <div class="stage-head"><span class="stage-no">${st.no}</span><div><div class="stage-name">${esc(st.name)}</div><div class="stage-cnt">${evs.length} 个事件节点</div></div></div>
+        <div class="stage-events">`;
+      evs.forEach(e => {
+        html += `<div class="stage-event">
+          <div class="card-head"><h4>${esc(e.title)}</h4>${editBtn(e.id)}</div>
+          <div class="stage-time">${esc(e.time)}</div>
+          <p>${esc(e.desc)}</p>${srcTags(e)}
+        </div>`;
+      });
+      html += `</div></div>`;
     });
     html += `</div></section>`;
 
