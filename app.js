@@ -160,6 +160,7 @@
     $('#sidebar').style.display = v === 'reader' ? 'flex' : 'none';
     if (v === 'reader' && !currentId) openArticle(articles[0].id);
     if (v === 'timeline') renderTimeline();
+    if (v === 'stages') renderStages();
     if (v === 'entities') renderEntities();
     if (v === 'clues') renderClues();
     if (v === 'rules') renderRules();
@@ -335,7 +336,7 @@
     stages.forEach(st => {
       const evs = yc.filter(x => x.anchor === st.a);
       html += `<div class="stage-block">
-        <div class="stage-head"><span class="stage-no">${st.no}</span><div><div class="stage-name">${esc(st.name)}<span class="stage-tag">${esc(st.tag)}</span></div><div class="stage-intro">${esc(st.intro)}</div><div class="stage-cnt">${evs.length} 个事件节点</div></div></div>
+        <div class="stage-head"><span class="stage-no">${st.no}</span><div><div class="stage-name">${esc(st.name)}<span class="stage-tag">${esc(st.tag)}</span></div><div class="stage-intro">${esc(st.intro)}</div><div class="stage-cnt">${evs.length} 个事件节点</div></div><button class="stage-open-btn" data-stage-open="${st.a}">阶段档案 →</button></div>
         <div class="stage-events">`;
       evs.forEach(e => {
         html += `<div class="stage-event">
@@ -352,6 +353,54 @@
     bindRail(el);
     bindSources(el);
     bindEdits(el, 'timeline', renderTimeline);
+    el.querySelectorAll('[data-stage-open]').forEach(b => b.onclick = () => {
+      stageCurrent = +b.dataset.stageOpen;
+      switchView('stages');
+    });
+  }
+
+  // ---------- 异常克星 · 阶段档案（场地经过 / 每人行动 / 异常规则） ----------
+  let stageCurrent = 0;
+  function renderStages() {
+    const el = $('#view-stages');
+    const profiles = D.knowledge.stageProfiles || [];
+    if (!profiles.length) { el.innerHTML = '<div class="empty">暂无阶段档案</div>'; return; }
+    if (stageCurrent < 0 || stageCurrent >= profiles.length) stageCurrent = 0;
+    const p = profiles[stageCurrent];
+    let html = `<div class="view-head"><div><h2>异常克星 · 阶段档案</h2><div class="sub">每个阶段：场地经过 → 每人行动 → 异常规则</div></div></div>`;
+    html += `<div class="stage-tabs">${profiles.map((x, i) => `<button class="${i === stageCurrent ? 'active' : ''}" data-stage-i="${i}"><b>${esc(x.no)}</b><span class="st-name">${esc(x.name)}</span><span class="st-meta">${x.venues.length} 景 · ${x.cast.length} 人 · ${x.rules.length} 则</span></button>`).join('')}</div>`;
+    html += `<div class="sp-head"><div class="sp-no">${esc(p.no)}</div><div><h3>${esc(p.name)}<span class="stage-tag">${esc(p.tag)}</span></h3><div class="sp-intro">${esc(p.intro)}</div></div></div>`;
+    html += `<div class="sp-summary">${esc(p.summary)}</div>`;
+    html += `<div class="sp-result"><b>阶段结果</b>${esc(p.result)}</div>`;
+
+    html += `<h4 class="sp-section-title">场地经过<span>${p.venues.length} 处</span></h4><div class="venue-list">`;
+    p.venues.forEach((v, i) => {
+      html += `<div class="venue-card">
+        <div class="venue-head"><span class="venue-idx">${String(i + 1).padStart(2, '0')}</span><h5>${esc(v.name)}</h5><span class="venue-role">${esc(v.role)}</span></div>
+        <p class="venue-process">${esc(v.process)}</p>
+        ${(v.rules && v.rules.length) ? `<div class="venue-rules"><span class="vr-label">规则</span><ul>${v.rules.map(r => `<li>${esc(r)}</li>`).join('')}</ul></div>` : ''}
+      </div>`;
+    });
+    html += `</div>`;
+
+    html += `<h4 class="sp-section-title">每人行动<span>${p.cast.length} 人</span></h4><div class="cast-grid">`;
+    p.cast.forEach(c => {
+      html += `<div class="cast-card"><div class="cast-head"><h5>${esc(c.name)}</h5><span class="cast-role">${esc(c.role)}</span></div><p>${esc(c.did)}</p></div>`;
+    });
+    html += `</div>`;
+
+    html += `<h4 class="sp-section-title">异常规则<span>${p.rules.length} 条</span></h4><table class="rule-table sp-rules"><thead><tr><th style="width:22%">出处</th><th style="width:24%">规则原文</th><th>表层含义</th><th>隐藏含义 / 真实机制</th></tr></thead><tbody>`;
+    p.rules.forEach(r => {
+      html += `<tr><td>${esc(r.source)}</td><td class="rule-text">${esc(r.text)}</td><td>${esc(r.surface)}</td><td>${esc(r.hidden)}</td></tr>`;
+    });
+    html += `</tbody></table>`;
+
+    html += `<div class="sp-nav">${stageCurrent > 0 ? `<button class="btn" data-stage-i="${stageCurrent - 1}">← ${esc(profiles[stageCurrent - 1].name)}</button>` : '<span></span>'}${stageCurrent < profiles.length - 1 ? `<button class="btn" data-stage-i="${stageCurrent + 1}">${esc(profiles[stageCurrent + 1].name)} →</button>` : ''}</div>`;
+
+    el.innerHTML = html;
+    el.querySelectorAll('[data-stage-i]').forEach(b => b.onclick = () => {
+      stageCurrent = +b.dataset.stageI; renderStages(); $('#main').scrollTop = 0;
+    });
   }
 
   // ---------- 实体谱：按系列分组布局 ----------
