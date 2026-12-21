@@ -323,11 +323,11 @@
     // ===== 异常克星：阶段流程（每阶段多个事件） =====
     const yc = items.filter(x => x.series === '异常克星系列');
     const stages = [
-      { a: 0, no: '00', name: '序幕 · 海选与入场' },
-      { a: 1, no: '01', name: '第一挑战 · 废弃海洋馆' },
-      { a: 2, no: '02', name: '第二挑战 · 雨林信仰之路' },
-      { a: 3, no: '03', name: '第三挑战 · 七峰寺索道' },
-      { a: 4, no: 'FIN', name: '终章 · 后日谈与尾声' },
+      { a: 0, no: '00', name: '序幕 · 海选与入场', intro: '地铁怪谈 → 海报与招募 → 海选补位 → 《异常克星》开播', tag: '十位选手登场' },
+      { a: 1, no: '01', name: '第一挑战 · 废弃海洋馆', intro: '被无效化的馬级异常 · 七大展区规则 · 元素之死 · 先知登顶', tag: '海洋馆篇' },
+      { a: 2, no: '02', name: '第二挑战 · 雨林信仰之路', intro: '六座神坛与羽蛇信仰 · 空悬神位 · 道士夺冠却被禁言', tag: '雨林篇' },
+      { a: 3, no: '03', name: '第三挑战 · 七峰寺索道', intro: '灵魂之海与深潜 · 赛克协会的人造神明 · 万有粒子二次觉醒', tag: '七峰寺篇' },
+      { a: 4, no: 'FIN', name: '终章 · 后日谈与尾声', intro: '各选手结局 · 震小队与霆光 · 赛克协会的新实验「电子永生」', tag: '后日谈' },
     ].filter(st => yc.some(x => x.anchor === st.a));
     html += `<section class="series-section" id="tl-异常克星系列">
       ${sectionHead('异常克星系列', '异常克星 · 挑战流程', `从海选序幕到后日谈，共 ${stages.length} 个阶段、${yc.length} 个事件节点`, yc.length)}
@@ -335,7 +335,7 @@
     stages.forEach(st => {
       const evs = yc.filter(x => x.anchor === st.a);
       html += `<div class="stage-block">
-        <div class="stage-head"><span class="stage-no">${st.no}</span><div><div class="stage-name">${esc(st.name)}</div><div class="stage-cnt">${evs.length} 个事件节点</div></div></div>
+        <div class="stage-head"><span class="stage-no">${st.no}</span><div><div class="stage-name">${esc(st.name)}<span class="stage-tag">${esc(st.tag)}</span></div><div class="stage-intro">${esc(st.intro)}</div><div class="stage-cnt">${evs.length} 个事件节点</div></div></div>
         <div class="stage-events">`;
       evs.forEach(e => {
         html += `<div class="stage-event">
@@ -359,7 +359,7 @@
     '大洛山系列': [
       { name: '山神庙系', ids: ['e-shanshen', 'e-miao', 'e-wen'] },
       { name: '异常实体', ids: ['e-shangui'] },
-      { name: '大洛村', ids: ['e-cun', 'e-caicai'] },
+      { name: '大洛村', ids: ['e-cun', 'e-caicai', 'e-longyin'] },
       { name: '景区势力', ids: ['e-jingqu', 'e-hotel', 'e-boss'] },
       { name: '调查方', ids: ['e-baoan'] },
       { name: '幕后黑手', ids: ['e-author'] },
@@ -370,9 +370,10 @@
       { name: '异常物品与知识', ids: ['e-jingzi', 'e-yuyin', 'e-quanshui', 'e-heiyaoshi', 'e-zhenxiang'] },
     ],
     '异常克星系列': [
-      { name: '选手与主持', ids: ['e-xuan shou', 'e-zhuchiren'] },
+      { name: '选手与主持', ids: ['e-zhuchiren', 'e-yc-daoshi', 'e-yc-xianzhi', 'e-yc-gaoyang', 'e-yc-kexuejia', 'e-yc-wanneng', 'e-yc-zhen', 'e-yc-zhentan', 'e-yc-zhanxing', 'e-yc-chaosheng', 'e-yc-yuansu', 'e-xuan shou'] },
       { name: '论坛与组织', ids: ['e-yiwenhui', 'e-saike'] },
-      { name: '神祇与概念', ids: ['e-yushe', 'e-shenjiao', 'e-kongxuan', 'e-nakelalage', 'e-linghun'] },
+      { name: '神祇与概念', ids: ['e-yushe', 'e-shenjiao', 'e-kongxuan', 'e-nakelalage', 'e-linghun', 'e-yc-tingguang', 'e-yc-youtong'] },
+      { name: '地点与场所', ids: ['e-yc-haiyangguan', 'e-yc-yulin', 'e-yc-qifengsi'] },
       { name: '力量与载体', ids: ['e-wanyou'] },
     ],
   };
