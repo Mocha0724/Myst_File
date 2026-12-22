@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   const D = window.GUAI_DATA;
-  const SERIES = ['大洛山系列', '槐坡村系列', '异常克星系列'];
+  const SERIES = ['大洛山系列', '槐坡村系列', '异常克星系列', '永夜诗系列'];
   const LS_KEY = 'guai_archive_v1';
 
   // ---------- 状态与持久化 ----------
@@ -93,7 +93,7 @@
   const articles = D.articles;
   const byId = Object.fromEntries(articles.map(a => [a.id, a]));
   let currentId = null;
-  let openSeries = { '大洛山系列': true, '槐坡村系列': false, '异常克星系列': false };
+  let openSeries = { '大洛山系列': true, '槐坡村系列': false, '异常克星系列': false, '永夜诗系列': true };
 
   function renderChapters() {
     const filter = $('#seriesFilter').value;
@@ -221,7 +221,8 @@
   }
   function editBtn(id) { return `<span class="mini-edit" data-edit="${esc(id)}">编辑</span>`; }
   function seriesRail(prefix, items) {
-    return `<nav class="series-rail">${SERIES.map((s, i) => {
+    const list = SERIES.filter(s => items.some(x => x.series === s));
+    return `<nav class="series-rail">${list.map((s, i) => {
       const n = items.filter(x => x.series === s).length;
       return `<button data-target="${prefix}-${s}" class="${i === 0 ? 'active' : ''}">${s}<span>${n}</span></button>`;
     }).join('')}</nav>`;
@@ -840,7 +841,8 @@
     const ids = new Set(nodes.map(n => n.id));
     const edges = rels.filter(r => ids.has(r.source) && ids.has(r.target));
     let html = `<div class="view-head"><div><h2>关系图谱</h2><div class="sub">按系列单独成图 · 拖拽节点 · 点击编辑实体</div></div></div>`;
-    html += `<div class="graph-tabs">${SERIES.map(s => `<button data-gs="${s}" class="${s === graphSeries ? 'active' : ''}">${s}<span>${ents.filter(x => x.series === s).length}</span></button>`).join('')}</div>`;
+    const graphSeriesList = SERIES.filter(s => ents.some(x => x.series === s));
+    html += `<div class="graph-tabs">${graphSeriesList.map(s => `<button data-gs="${s}" class="${s === graphSeries ? 'active' : ''}">${s}<span>${ents.filter(x => x.series === s).length}</span></button>`).join('')}</div>`;
     html += `<div class="graph-wrap"><svg id="graphSvg" viewBox="0 0 1000 620"></svg>
       <div class="graph-legend">${[...new Set(nodes.map(n => n.type))].map(t => `<span><i class="dot" style="background:${typeColor(t)}"></i>${esc(t)}</span>`).join('')}
       <span class="legend-tip">悬停连线查看关系 · 拖动节点调整布局</span></div></div>`;
