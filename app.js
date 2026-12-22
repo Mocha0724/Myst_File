@@ -37,24 +37,51 @@
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
   // ---------- 轻量 Markdown 渲染 ----------
+  // 编号列表：原文里每条编号之间常隔着空行，必须沿用原编号（<ol start>）并跨空行接续，
+  // 否则每条都会被包进独立的 <ol>，渲染出来全是 1。
+  const RE_OL = /^\s*(\d{1,3})\s*[\.．、](?!\d)\s*(.*)$/;
+  const RE_UL = /^\s*[-*•]\s+(.*)$/;
   function md(src) {
     if (!src) return '';
     const lines = src.split('\n');
-    let out = '', inOl = false, inUl = false;
-    const closeLists = () => { if (inOl) { out += '</ol>'; inOl = false; } if (inUl) { out += '</ul>'; inUl = false; } };
+    let out = '', inOl = false, inUl = false, olLast = 0;
+    const closeOl = () => { if (inOl) { out += '</ol>'; inOl = false; olLast = 0; } };
+    const closeUl = () => { if (inUl) { out += '</ul>'; inUl = false; } };
+    const closeLists = () => { closeOl(); closeUl(); };
+    const openOl = n => { out += `<ol${n !== 1 ? ` start="${n}"` : ''}>`; inOl = true; olLast = n; };
+    // 下一个非空行（用于判断空行是否只是同一列表项之间的间隔）
+    const nextNonEmpty = i => {
+      let j = i + 1;
+      while (j < lines.length && lines[j].trim() === '') j++;
+      return j < lines.length ? lines[j].replace(/\s+$/, '') : '';
+    };
     const inline = t => esc(t)
       .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
       .replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
-    for (let raw of lines) {
-      let l = raw.replace(/\s+$/, '');
+    for (let i = 0; i < lines.length; i++) {
+      let l = lines[i].replace(/\s+$/, '');
       const h = l.match(/^(#{1,3})\s+(.*)$/);
       if (h) { closeLists(); out += `<h${h[1].length}>${inline(h[2])}</h${h[1].length}>`; continue; }
       if (/^\s*>\s?/.test(l)) { closeLists(); out += `<blockquote>${inline(l.replace(/^\s*>\s?/, ''))}</blockquote>`; continue; }
-      const ol = l.match(/^\s*\d+[\.．]\s*(.*)$/);
-      if (ol) { if (inUl) { out += '</ul>'; inUl = false; } if (!inOl) { out += '<ol>'; inOl = true; } out += `<li>${inline(ol[1])}</li>`; continue; }
-      const ul = l.match(/^\s*[-*•]\s+(.*)$/);
-      if (ul) { if (inOl) { out += '</ol>'; inOl = false; } if (!inUl) { out += '<ul>'; inUl = true; } out += `<li>${inline(ul[1])}</li>`; continue; }
-      if (l.trim() === '') { closeLists(); continue; }
+      const ol = l.match(RE_OL);
+      if (ol) {
+        const n = +ol[1];
+        closeUl();
+        if (!inOl) openOl(n);
+        else if (n !== olLast + 1) { closeOl(); openOl(n); }
+        else olLast = n;
+        out += `<li>${inline(ol[2])}</li>`; continue;
+      }
+      const ul = l.match(RE_UL);
+      if (ul) { closeOl(); if (!inUl) { out += '<ul>'; inUl = true; } out += `<li>${inline(ul[1])}</li>`; continue; }
+      if (l.trim() === '') {
+        const nx = nextNonEmpty(i);
+        const nol = inOl && nx.match(RE_OL);
+        const nul = inUl && !nol && nx.match(RE_UL);
+        if (nol) { if (+nol[1] === olLast + 1) continue; }   // 同一列表：空行不打断
+        if (nul) continue;                                    // 无序列表同理
+        closeLists(); continue;
+      }
       closeLists();
       out += `<p>${inline(l)}</p>`;
     }
@@ -172,6 +199,20 @@
   }
   $$('.tab').forEach(t => t.onclick = () => switchView(t.dataset.view));
   $('#seriesFilter').onchange = renderChapters;
+
+  // ---------- 主题切换（深色 / 浅色） ----------
+  const THEME_KEY = 'guai_theme';
+  function applyTheme(t) {
+    document.documentElement.setAttribute('data-theme', t);
+    try { localStorage.setItem(THEME_KEY, t); } catch (e) {}
+    const b = $('#themeBtn');
+    if (b) {
+      b.textContent = t === 'light' ? '☾ 深色' : '☀ 浅色';
+      b.title = t === 'light' ? '当前浅色主题，点击切换到深色' : '当前深色主题，点击切换到浅色';
+    }
+  }
+  $('#themeBtn').onclick = () => applyTheme(document.documentElement.getAttribute('data-theme') === 'light' ? 'dark' : 'light');
+  applyTheme(document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark');
 
   // ---------- 通用小构件 ----------
   function srcTags(x) {
@@ -503,7 +544,7 @@
   }
   function factionGrid(groups) {
     return `<div class="faction-grid">${groups.map((g, i) => `
-      <div class="faction-block" style="--fc:${['#c8a45c','#c96f6f','#7fb08a','#7c9fc0','#8b7fb0','#c98fa0'][i % 6]}">
+      <div class="faction-block fc-${i % 6}">
         <div class="faction-head">${esc(g.name)}<span>${g.list.length}</span></div>
         <div class="entity-grid">${g.list.map(entCard).join('')}</div>
       </div>`).join('')}</div>`;
