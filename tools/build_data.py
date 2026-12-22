@@ -52,11 +52,17 @@ def main():
     if os.path.exists(rd_path):
         rule_docs = json.load(open(rd_path, encoding='utf-8'))
 
+    analysis = {'items': []}
+    an_path = os.path.join(ROOT, 'data', 'analysis.json')
+    if os.path.exists(an_path):
+        analysis = json.load(open(an_path, encoding='utf-8'))
+
     payload = {
         'catalog': catalog,
         'articles': articles,
         'knowledge': knowledge,
         'ruleDocs': rule_docs,
+        'analysis': analysis,
     }
     out = 'window.GUAI_DATA = ' + json.dumps(payload, ensure_ascii=False, separators=(',', ':')) + ';\n'
     with open(os.path.join(ROOT, 'data.js'), 'w', encoding='utf-8') as f:

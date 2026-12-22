@@ -192,6 +192,7 @@
     if (v === 'entities') renderEntities();
     if (v === 'clues') renderClues();
     if (v === 'rules') renderRules();
+    if (v === 'analysis') renderAnalysis();
     if (v === 'notes') renderNotes();
     if (v === 'graph') renderGraph();
     if (v === 'search') renderSearch();
@@ -414,6 +415,8 @@
     html += `<div class="sp-head"><div class="sp-no">${esc(p.no)}</div><div><h3>${esc(p.name)}<span class="stage-tag">${esc(p.tag)}</span></h3><div class="sp-intro">${esc(p.intro)}</div></div></div>`;
     html += `<div class="sp-summary">${esc(p.summary)}</div>`;
     html += `<div class="sp-result"><b>阶段结果</b>${esc(p.result)}</div>`;
+    const an = ((D.analysis && D.analysis.items) || []).find(a => a.stageNo === p.no);
+    if (an) html += `<div class="sp-analysis-link"><button class="btn primary" data-an-jump="${esc(an.id)}">看这一关的整体分析：${esc(an.name)} →</button></div>`;
 
     html += `<h4 class="sp-section-title">场地经过<span>${p.venues.length} 处</span></h4><div class="venue-list">`;
     p.venues.forEach((v, i) => {
@@ -442,6 +445,9 @@
     el.innerHTML = html;
     el.querySelectorAll('[data-stage-i]').forEach(b => b.onclick = () => {
       stageCurrent = +b.dataset.stageI; renderStages(); $('#main').scrollTop = 0;
+    });
+    el.querySelectorAll('[data-an-jump]').forEach(b => b.onclick = () => {
+      analysisCurrent = b.dataset.anJump; switchView('analysis'); $('#main').scrollTop = 0;
     });
   }
 
@@ -651,7 +657,7 @@
       <div class="rstat"><b>${totalDone}</b><span>条已逐条拆解</span></div>
       <div class="rstat"><b>${items.length}</b><span>条重点条款（早期摘要）</span></div>
     </div>
-    <div class="rule-source-note">来源说明：条文原文全部取自原文自带的规则类篇目（须知 / 手册 / 告示 / 规章），按原文条号逐字收录，点文档右上「原文」可跳到出处；「表层 / 隐藏」为本人据原文与后续剧情整理的解读，非原文内容。尚未拆解的条文只列原文、标「待拆解」。</div>`;
+    <div class="rule-source-note">来源说明：条文原文全部取自原文里的规则类文字（须知 / 手册 / 告示 / 规章 / 调查报告 / 论坛公告 / 血书批注），按原文条号逐字收录，点文档右上「原文」可跳到出处；一篇里含多份独立文档（如血书 + 朱砂批注、多版本员工须知）时按文档分段显示。「表层 / 隐藏」为本人据原文与后续剧情整理的解读，非原文内容；尚未拆解的条文只列原文、标「待拆解」。</div>`;
     html += seriesRail('ru', docsAll.length ? docsAll : items);
     SERIES.forEach(s => {
       const list = items.filter(x => x.series === s);
@@ -672,7 +678,7 @@
             <summary>
               <span class="rd-title">${esc(d.doc)}</span>
               <span class="rd-role">${esc(d.role || '')}</span>
-              <span class="rd-meta">${d.total} 条${hasAnalysis ? ` · 已拆 ${d.done}` : ' · 仅原文'}</span>
+              <span class="rd-meta">${d.total} 条${d.parts && d.parts.length > 1 ? ` · ${d.parts.length} 份文档` : ''}${hasAnalysis ? ` · 已拆 ${d.done}` : ' · 仅原文'}</span>
               <span class="rd-src" data-src="${esc(d.srcId)}" title="跳到该规则文档原文">原文 →</span>
             </summary>
             <div class="rd-body">
@@ -681,12 +687,16 @@
                 <th style="width:44px">条</th><th${hasAnalysis ? ' style="width:34%"' : ''}>规则原文</th>
                 ${hasAnalysis ? '<th>表层含义</th><th>隐藏含义 / 真实机制</th>' : ''}
               </tr></thead><tbody>`;
-          d.items.forEach(it => {
-            html += `<tr><td class="rd-no">${it.no}</td><td class="rule-text">${ruleTextHtml(it.text)}</td>`;
-            if (hasAnalysis) {
-              html += `<td>${it.surface ? esc(it.surface) : '<span class="rd-todo">待拆解</span>'}</td><td>${it.hidden ? esc(it.hidden) : '<span class="rd-todo">待拆解</span>'}</td>`;
-            }
-            html += `</tr>`;
+          const groups = (d.parts && d.parts.length > 1) ? d.parts : [{ label: '', items: d.items }];
+          groups.forEach(g => {
+            if (g.label) html += `<tr class="rd-part"><td colspan="4">${esc(g.label)}<span>${g.total} 条</span></td></tr>`;
+            g.items.forEach(it => {
+              html += `<tr><td class="rd-no">${it.no}</td><td class="rule-text">${ruleTextHtml(it.text)}</td>`;
+              if (hasAnalysis) {
+                html += `<td>${it.surface ? esc(it.surface) : '<span class="rd-todo">待拆解</span>'}</td><td>${it.hidden ? esc(it.hidden) : '<span class="rd-todo">待拆解</span>'}</td>`;
+              }
+              html += `</tr>`;
+            });
           });
           html += `</tbody></table></div></details>`;
         });
@@ -729,6 +739,60 @@
       openArticle(t.dataset.src);
     });
     $('#addRule').onclick = () => editItem('rules', null, renderRules);
+  }
+
+  // ---------- 整体分析（谜题 → 答案 → 规则变化 → 运行原理 → 已证实 / 推测 → 未解） ----------
+  let analysisCurrent = null;
+  function renderAnalysis() {
+    const el = $('#view-analysis');
+    const A = D.analysis || { items: [] };
+    const items = A.items || [];
+    if (!items.length) { el.innerHTML = '<div class="empty">暂无整体分析</div>'; return; }
+    if (!analysisCurrent || !items.some(x => x.id === analysisCurrent)) analysisCurrent = items[0].id;
+    const x = items.find(i => i.id === analysisCurrent);
+    const tagsHtml = arr => `<div class="tl-sources">${(arr || []).map(s => `<span class="tag" data-src="${esc(s)}">原文 ${esc(s)}</span>`).join('')}</div>`;
+    let html = `<div class="view-head"><div><h2>整体分析</h2><div class="sub">谜题 → 一句话答案 → 规则的变化过程 → 运行原理 → 原文已证实 / 合理推测 → 未解</div></div></div>`;
+    if (A.note) html += `<div class="an-note">${esc(A.note)}</div>`;
+    html += `<div class="an-tabs">${items.map(i => `<button class="${i.id === analysisCurrent ? 'active' : ''}" data-an="${esc(i.id)}"><b>${esc(i.name)}</b><span>${esc(i.stage)}</span></button>`).join('')}</div>`;
+    html += `<div class="an-card">`;
+    html += `<div class="an-head"><div class="an-kicker">${esc(x.series)} · ${esc(x.stage)}</div><h3>${esc(x.title)}</h3><div class="an-level">${esc(x.level || '')}</div></div>`;
+    html += `<section class="an-sec an-puzzle"><div class="an-sec-title">谜题</div><blockquote>${esc(x.puzzle)}</blockquote><div class="an-src">出处：<span class="tag" data-src="${esc(x.puzzleSrc)}">原文 ${esc(x.puzzleSrc)}</span></div></section>`;
+    html += `<section class="an-sec an-answer"><div class="an-sec-title">一句话答案<span>整理者解读</span></div><div class="an-headline">${esc(x.answer.headline)}</div><p>${esc(x.answer.body)}</p></section>`;
+    if (x.scores && x.scores.length) {
+      html += `<section class="an-sec"><div class="an-sec-title">${esc(x.scoresTitle || '解谜度')}<span>${x.scores.length} 人</span></div>${x.scoresNote ? `<p class="an-subnote">${esc(x.scoresNote)}</p>` : ''}<table class="an-table"><thead><tr><th style="width:76px">选手</th><th style="width:64px">名次</th><th style="width:64px">解密度</th><th>专家点评（原文）</th><th style="width:62px">出处</th></tr></thead><tbody>` +
+        x.scores.map(s => `<tr><td><b>${esc(s.name)}</b></td><td>${esc(s.rank)}</td><td class="an-pct">${esc(s.pct)}</td><td>${esc(s.note)}</td><td><span class="tag" data-src="${esc(s.src)}">${esc(s.src)}</span></td></tr>`).join('') +
+        `</tbody></table></section>`;
+    }
+    if (x.evolution && x.evolution.length) {
+      html += `<section class="an-sec"><div class="an-sec-title">${esc(x.evoTitle || '规则的变化过程')}<span>${x.evolution.length} 份文本</span></div><div class="an-evo">`;
+      x.evolution.forEach((e, i) => {
+        html += `<div class="evo-item"><div class="evo-head"><span class="evo-no">${i + 1}</span><b>${esc(e.ver)}</b>${e.role ? `<span class="evo-role">${esc(e.role)}</span>` : ''}<span class="tag" data-src="${esc(e.src)}">原文 ${esc(e.src)}</span></div>
+          <ul class="evo-points">${(e.points || []).map(p => `<li>${esc(p)}</li>`).join('')}</ul>
+          ${e.shift ? `<div class="evo-shift"><b>变化在哪</b>${esc(e.shift)}</div>` : ''}</div>`;
+      });
+      html += `</div>${x.evolutionNote ? `<p class="an-subnote">${esc(x.evolutionNote)}</p>` : ''}</section>`;
+    }
+    if (x.mechanism && x.mechanism.length) {
+      html += `<section class="an-sec"><div class="an-sec-title">${esc(x.mechTitle || '运行原理')}<span>${x.mechanism.length} 步</span></div><div class="mech-list">`;
+      x.mechanism.forEach((m, i) => {
+        html += `<div class="mech-item"><div class="mech-no">${String(i + 1).padStart(2, '0')}</div><div class="mech-body"><h5>${esc(m.t)}</h5><p>${esc(m.d)}</p>${tagsHtml(m.src)}</div></div>`;
+      });
+      html += `</div></section>`;
+    }
+    html += `<div class="an-two">`;
+    html += `<section class="an-sec an-fact"><div class="an-sec-title">${esc(x.confirmedTitle || '原文已证实')}<span>${x.confirmed.length} 条</span></div><ul class="an-ev">` +
+      x.confirmed.map(c => `<li><p>${esc(c.t)}</p>${tagsHtml(c.src)}</li>`).join('') + `</ul></section>`;
+    html += `<section class="an-sec an-guess"><div class="an-sec-title">${esc(x.inferredTitle || '合理推测')}<span>${x.inferred.length} 条</span></div><ul class="an-ev">` +
+      x.inferred.map(c => `<li><p>${esc(c.t)}</p>${c.basis ? `<p class="an-basis"><b>依据</b>${esc(c.basis)}</p>` : ''}${tagsHtml(c.src)}</li>`).join('') + `</ul></section>`;
+    html += `</div>`;
+    if (x.open && x.open.length) {
+      html += `<section class="an-sec an-open"><div class="an-sec-title">${esc(x.openTitle || '未解')}<span>${x.open.length} 条</span></div><ul class="an-open-list">` +
+        x.open.map(o => `<li><b>${esc(o.q)}</b>${o.note ? `<span>${esc(o.note)}</span>` : ''}</li>`).join('') + `</ul></section>`;
+    }
+    html += `</div>`;
+    el.innerHTML = html;
+    el.querySelectorAll('[data-an]').forEach(b => b.onclick = () => { analysisCurrent = b.dataset.an; renderAnalysis(); $('#main').scrollTop = 0; });
+    bindSources(el);
   }
 
   // ---------- 笔记 ----------
