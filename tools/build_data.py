@@ -47,10 +47,16 @@ def main():
             idx += 1
     articles.sort(key=lambda a: order.get(str(a['id']), 99999))
 
+    rule_docs = {'docs': []}
+    rd_path = os.path.join(ROOT, 'data', 'rule_docs.json')
+    if os.path.exists(rd_path):
+        rule_docs = json.load(open(rd_path, encoding='utf-8'))
+
     payload = {
         'catalog': catalog,
         'articles': articles,
         'knowledge': knowledge,
+        'ruleDocs': rule_docs,
     }
     out = 'window.GUAI_DATA = ' + json.dumps(payload, ensure_ascii=False, separators=(',', ':')) + ';\n'
     with open(os.path.join(ROOT, 'data.js'), 'w', encoding='utf-8') as f:

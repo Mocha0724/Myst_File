@@ -20,10 +20,16 @@ data/
   catalog_full.json     目录原始数据（含 opus id 等）
   target_list.json      本次收录的 128 篇清单
   knowledge.json        结构化分析数据（实体/关系/时间线/线索/规则）
+  rule_docs_config.json 规则文档清单（篇目 id / 文档名 / 所属阶段 / 角色）
+  rule_analysis.json    逐条拆解（按「文章 id → 条号」：表层 / 隐藏），人工整理
+  rule_docs.json        规则文档全量条文 + 拆解的合并结果（脚本生成）
   articles/<系列>/<id>.md   逐篇原文（含 frontmatter）
 index.html / style.css / app.js / data.js   可视化工作台（站点根目录，GitHub Pages 直接托管）
 tools/build_data.py     把 data/ 打包成根目录的 data.js
+tools/build_rule_docs.py  从原文抽规则文档的编号条文，与 rule_analysis.json 合并成 rule_docs.json
 ```
+
+规则拆解的数据来源：条文原文**不是手打的**，由 `tools/build_rule_docs.py` 从 `articles/` 的规则类篇目（须知 / 手册 / 告示 / 规章）按原文条号逐字抽取（含 (1)(2) 子项）；「表层 / 隐藏」是人工解读，写在 `data/rule_analysis.json`。补拆解只需改 `rule_analysis.json`，然后依次跑 `build_rule_docs.py`、`build_data.py`。
 
 ## 启动工作台
 
@@ -48,7 +54,7 @@ python3 -m http.server 8765
 - **人物能力**：异常克星选手/组织的能力档案、三挑战战绩矩阵、能力 × 异常交互表
 - **实体谱**：人物/地点/组织/异常物/概念卡片，可编辑
 - **线索板**：未解 / 存疑 / 已解 三态看板，可切换状态
-- **规则拆解**：规则原文 → 表层含义 → 隐藏含义
+- **规则拆解**：规则文档 → 逐条条文原文（全量，可跳原文）→ 表层含义 → 隐藏含义；未拆解的条文标「待拆解」
 - **笔记**：自由笔记 + 标签，本地保存
 - **关系图谱**：实体关系力导向图，可拖拽
 - **检索**：跨原文/实体/线索/规则/笔记全文搜索

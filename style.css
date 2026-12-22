@@ -466,6 +466,40 @@ html[data-theme="light"] .fc-5{--fc:#a85a78}
 .inter-anomaly{color:var(--red) !important}
 .inter-table .tl-sources{margin-top:5px}
 
+/* ===== 规则拆解：统计 / 来源说明 / 文档逐条 ===== */
+.rule-stats{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+.rstat{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px 14px;min-width:120px;flex:1 1 120px}
+.rstat b{display:block;font-size:20px;color:var(--accent2);line-height:1.2;font-variant-numeric:tabular-nums}
+.rstat span{font-size:11px;color:var(--muted)}
+.rule-source-note{font-size:11.5px;color:var(--muted);line-height:1.7;background:var(--panel);border:1px solid var(--line);
+  border-left:3px solid var(--accent);border-radius:6px;padding:9px 13px;margin-bottom:16px}
+
+.rule-doc{background:var(--panel);border:1px solid var(--line);border-radius:8px;margin-bottom:12px;overflow:hidden}
+.rule-doc.analyzed{border-left:3px solid var(--accent)}
+.rule-doc > summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:10px;flex-wrap:wrap;
+  padding:12px 16px;background:var(--bg2)}
+.rule-doc > summary::-webkit-details-marker{display:none}
+.rule-doc > summary::before{content:'▸';color:var(--accent);font-size:11px;transition:.2s}
+.rule-doc[open] > summary::before{transform:rotate(90deg)}
+.rule-doc > summary:hover{background:var(--panel2)}
+.rd-title{font-size:14px;color:var(--heading);font-weight:600}
+.rd-role{font-size:10px;color:var(--accent2);border:1px solid var(--line);padding:1px 7px;border-radius:9px;white-space:nowrap}
+.rd-meta{font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
+.rd-src{margin-left:auto;font-size:11px;color:var(--blue);cursor:pointer;white-space:nowrap}
+.rd-src:hover{color:var(--accent2);text-decoration:underline}
+.rd-body{padding:4px 12px 14px}
+.rd-gist{font-size:12.5px;color:var(--muted);line-height:1.75;margin:10px 2px 12px;
+  padding-left:10px;border-left:2px solid var(--line)}
+.rd-table{background:transparent;border-radius:0}
+.rd-table th{position:static}
+.rd-table td{vertical-align:top;line-height:1.75;font-size:12.5px}
+.rd-table td.rule-text{color:var(--text);font-weight:400;white-space:pre-line}
+.rd-table td.rd-no{color:var(--accent2);font-weight:700;font-variant-numeric:tabular-nums;text-align:center;padding-left:6px;padding-right:6px}
+.rd-todo{font-size:11px;color:var(--dim);border:1px dashed var(--line);padding:1px 7px;border-radius:9px}
+.rule-legacy{margin-top:6px}
+.rule-legacy > summary .rd-title{font-size:13px;color:var(--muted)}
+.rule-legacy .rd-body{padding-top:12px}
+
 /* ===== 规则拆解：按规则文档分组 ===== */
 .rule-group{margin-bottom:22px}
 .rule-group-head{display:flex;align-items:baseline;justify-content:space-between;margin-bottom:8px;padding-left:2px}

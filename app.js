@@ -634,40 +634,100 @@
   }
 
   // ---------- 规则拆解 ----------
+  // 逐条条文原文：把子项 (1)(2) 折到新行，保留原文不删改
+  function ruleTextHtml(t) {
+    return esc(t).replace(/\s(?=\(\d+\))/g, '\n');
+  }
   function renderRules() {
     const el = $('#view-rules');
-    const items = K('rules');
-    let html = `<div class="view-head"><div><h2>规则拆解</h2><div class="sub">按系列 → 规则文档分组 · 表层含义 vs 隐藏含义</div></div><button class="btn primary" id="addRule">+ 新增规则</button></div>`;
-    html += seriesRail('ru', items);
+    const items = K('rules');                                   // 早期整理的「重点条款」摘录（可编辑）
+    const docsAll = (D.ruleDocs && D.ruleDocs.docs) || [];     // 规则文档全量条文（原文逐字）+ 逐条拆解
+    const totalItems = docsAll.reduce((n, d) => n + d.total, 0);
+    const totalDone = docsAll.reduce((n, d) => n + d.done, 0);
+    let html = `<div class="view-head"><div><h2>规则拆解</h2><div class="sub">按系列 → 规则文档 → 逐条条文 · 原文逐字 · 表层含义 vs 隐藏含义</div></div><button class="btn primary" id="addRule">+ 新增规则</button></div>`;
+    html += `<div class="rule-stats">
+      <div class="rstat"><b>${docsAll.length}</b><span>篇规则文档</span></div>
+      <div class="rstat"><b>${totalItems}</b><span>条条文原文（全文收录）</span></div>
+      <div class="rstat"><b>${totalDone}</b><span>条已逐条拆解</span></div>
+      <div class="rstat"><b>${items.length}</b><span>条重点条款（早期摘要）</span></div>
+    </div>
+    <div class="rule-source-note">来源说明：条文原文全部取自原文自带的规则类篇目（须知 / 手册 / 告示 / 规章），按原文条号逐字收录，点文档右上「原文」可跳到出处；「表层 / 隐藏」为本人据原文与后续剧情整理的解读，非原文内容。尚未拆解的条文只列原文、标「待拆解」。</div>`;
+    html += seriesRail('ru', docsAll.length ? docsAll : items);
     SERIES.forEach(s => {
       const list = items.filter(x => x.series === s);
-      if (!list.length) return;
+      const docs = docsAll.filter(d => d.series === s);
+      if (!list.length && !docs.length) return;
+      const dTotal = docs.reduce((n, d) => n + d.total, 0);
+      const dDone = docs.reduce((n, d) => n + d.done, 0);
+      const sub = `规则文档 ${docs.length} 篇 · 条文 ${dTotal} 条 · 已逐条拆解 ${dDone} 条` + (list.length ? ` · 早期摘要 ${list.length} 条` : '');
       html += `<section class="series-section" id="ru-${s}">
-        ${sectionHead(s, s + ' · 规则', '按规则文档分组 · 矛盾处往往就是真相入口', list.length)}`;
-      const groups = [], map = {};
-      list.forEach(x => {
-        const c = x.cat || '未分类';
-        if (!map[c]) { map[c] = { name: c, list: [] }; groups.push(map[c]); }
-        map[c].list.push(x);
-      });
-      groups.forEach(g => {
-        html += `<div class="rule-group">
-          <div class="rule-group-head"><h4>${esc(g.name)}</h4><span>${g.list.length} 条</span></div>
-          <table class="rule-table"><thead><tr><th style="width:20%">出处</th><th style="width:22%">规则原文</th><th>表层含义</th><th>隐藏含义 / 真实机制</th><th style="width:50px"></th></tr></thead><tbody>`;
-        g.list.forEach(x => {
-          html += `<tr>
-            <td>${esc(x.source)}</td><td class="rule-text">${esc(x.text)}</td>
-            <td>${esc(x.surface)}</td><td>${esc(x.hidden)}</td>
-            <td><span class="mini-edit" data-edit="${esc(x.id)}" style="color:var(--dim);cursor:pointer">编辑</span></td>
-          </tr>`;
+        ${sectionHead(s, s + ' · 规则拆解', sub, dTotal)}`;
+
+      // A. 逐条拆解：规则文档 → 全部条文
+      if (docs.length) {
+        docs.forEach((d, di) => {
+          const open = d.done > 0 && di === 0;
+          const hasAnalysis = d.done > 0;
+          html += `<details class="rule-doc${hasAnalysis ? ' analyzed' : ''}"${open ? ' open' : ''}>
+            <summary>
+              <span class="rd-title">${esc(d.doc)}</span>
+              <span class="rd-role">${esc(d.role || '')}</span>
+              <span class="rd-meta">${d.total} 条${hasAnalysis ? ` · 已拆 ${d.done}` : ' · 仅原文'}</span>
+              <span class="rd-src" data-src="${esc(d.srcId)}" title="跳到该规则文档原文">原文 →</span>
+            </summary>
+            <div class="rd-body">
+              ${d.gist ? `<p class="rd-gist">${esc(d.gist)}</p>` : ''}
+              <table class="rule-table rd-table"><thead><tr>
+                <th style="width:44px">条</th><th${hasAnalysis ? ' style="width:34%"' : ''}>规则原文</th>
+                ${hasAnalysis ? '<th>表层含义</th><th>隐藏含义 / 真实机制</th>' : ''}
+              </tr></thead><tbody>`;
+          d.items.forEach(it => {
+            html += `<tr><td class="rd-no">${it.no}</td><td class="rule-text">${ruleTextHtml(it.text)}</td>`;
+            if (hasAnalysis) {
+              html += `<td>${it.surface ? esc(it.surface) : '<span class="rd-todo">待拆解</span>'}</td><td>${it.hidden ? esc(it.hidden) : '<span class="rd-todo">待拆解</span>'}</td>`;
+            }
+            html += `</tr>`;
+          });
+          html += `</tbody></table></div></details>`;
         });
-        html += `</tbody></table></div>`;
-      });
+      }
+
+      // B. 早期摘要版重点条款（保留可编辑）
+      if (list.length) {
+        const open = docs.length ? (docs.every(d => d.done === 0)) : true;
+        html += `<details class="rule-doc rule-legacy"${open ? ' open' : ''}>
+          <summary><span class="rd-title">重点条款拆解（早期摘要版）</span><span class="rd-role">人工摘录</span><span class="rd-meta">${list.length} 条</span></summary>
+          <div class="rd-body">`;
+        const groups = [], map = {};
+        list.forEach(x => {
+          const c = x.cat || '未分类';
+          if (!map[c]) { map[c] = { name: c, list: [] }; groups.push(map[c]); }
+          map[c].list.push(x);
+        });
+        groups.forEach(g => {
+          html += `<div class="rule-group">
+            <div class="rule-group-head"><h4>${esc(g.name)}</h4><span>${g.list.length} 条</span></div>
+            <table class="rule-table"><thead><tr><th style="width:18%">出处</th><th style="width:20%">条款摘录</th><th>表层含义</th><th>隐藏含义 / 真实机制</th><th style="width:44px"></th></tr></thead><tbody>`;
+          g.list.forEach(x => {
+            html += `<tr>
+              <td>${esc(x.source)}</td><td class="rule-text">${esc(x.text)}</td>
+              <td>${esc(x.surface)}</td><td>${esc(x.hidden)}</td>
+              <td><span class="mini-edit" data-edit="${esc(x.id)}" style="color:var(--dim);cursor:pointer">编辑</span></td>
+            </tr>`;
+          });
+          html += `</tbody></table></div>`;
+        });
+        html += `</div></details>`;
+      }
       html += `</section>`;
     });
     el.innerHTML = html;
     bindRail(el);
     bindEdits(el, 'rules', renderRules);
+    el.querySelectorAll('.rd-src').forEach(t => t.onclick = e => {
+      e.preventDefault(); e.stopPropagation();
+      openArticle(t.dataset.src);
+    });
     $('#addRule').onclick = () => editItem('rules', null, renderRules);
   }
 
