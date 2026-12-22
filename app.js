@@ -596,22 +596,33 @@
   function renderRules() {
     const el = $('#view-rules');
     const items = K('rules');
-    let html = `<div class="view-head"><div><h2>规则拆解</h2><div class="sub">表层含义 vs 隐藏含义 —— 规则怪谈的核心读法</div></div><button class="btn primary" id="addRule">+ 新增规则</button></div>`;
+    let html = `<div class="view-head"><div><h2>规则拆解</h2><div class="sub">按系列 → 规则文档分组 · 表层含义 vs 隐藏含义</div></div><button class="btn primary" id="addRule">+ 新增规则</button></div>`;
     html += seriesRail('ru', items);
     SERIES.forEach(s => {
       const list = items.filter(x => x.series === s);
       if (!list.length) return;
       html += `<section class="series-section" id="ru-${s}">
-        ${sectionHead(s, s + ' · 规则', '矛盾处往往就是真相入口', list.length)}
-        <table class="rule-table"><thead><tr><th style="width:20%">出处</th><th style="width:22%">规则原文</th><th>表层含义</th><th>隐藏含义 / 真实机制</th><th style="width:50px"></th></tr></thead><tbody>`;
+        ${sectionHead(s, s + ' · 规则', '按规则文档分组 · 矛盾处往往就是真相入口', list.length)}`;
+      const groups = [], map = {};
       list.forEach(x => {
-        html += `<tr>
-          <td>${esc(x.source)}</td><td class="rule-text">${esc(x.text)}</td>
-          <td>${esc(x.surface)}</td><td>${esc(x.hidden)}</td>
-          <td><span class="mini-edit" data-edit="${esc(x.id)}" style="color:var(--dim);cursor:pointer">编辑</span></td>
-        </tr>`;
+        const c = x.cat || '未分类';
+        if (!map[c]) { map[c] = { name: c, list: [] }; groups.push(map[c]); }
+        map[c].list.push(x);
       });
-      html += `</tbody></table></section>`;
+      groups.forEach(g => {
+        html += `<div class="rule-group">
+          <div class="rule-group-head"><h4>${esc(g.name)}</h4><span>${g.list.length} 条</span></div>
+          <table class="rule-table"><thead><tr><th style="width:20%">出处</th><th style="width:22%">规则原文</th><th>表层含义</th><th>隐藏含义 / 真实机制</th><th style="width:50px"></th></tr></thead><tbody>`;
+        g.list.forEach(x => {
+          html += `<tr>
+            <td>${esc(x.source)}</td><td class="rule-text">${esc(x.text)}</td>
+            <td>${esc(x.surface)}</td><td>${esc(x.hidden)}</td>
+            <td><span class="mini-edit" data-edit="${esc(x.id)}" style="color:var(--dim);cursor:pointer">编辑</span></td>
+          </tr>`;
+        });
+        html += `</tbody></table></div>`;
+      });
+      html += `</section>`;
     });
     el.innerHTML = html;
     bindRail(el);
@@ -821,7 +832,7 @@
       timeline: [['time', '时间标记'], ['title', '标题'], ['desc', '描述', 'textarea'], ['sources', '来源ID（逗号分隔）']],
       entities: [['name', '名称'], ['type', '类型'], ['faction', '阵营'], ['series', '系列'], ['desc', '描述', 'textarea'], ['sources', '来源ID（逗号分隔）']],
       clues: [['title', '标题'], ['status', '状态（未解/存疑/已解）'], ['series', '系列'], ['content', '内容', 'textarea'], ['sources', '来源ID（逗号分隔）']],
-      rules: [['source', '出处'], ['text', '规则原文'], ['surface', '表层含义'], ['hidden', '隐藏含义', 'textarea'], ['series', '系列']],
+      rules: [['source', '出处'], ['cat', '分类（规则文档）'], ['text', '规则原文'], ['surface', '表层含义'], ['hidden', '隐藏含义', 'textarea'], ['series', '系列']],
     }[name] || [];
     const fields = schema.map(([k, label, type]) => {
       let v = item ? (Array.isArray(item[k]) ? item[k].join(',') : item[k]) : '';

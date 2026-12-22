@@ -429,6 +429,13 @@ button,input,select,textarea{font-family:inherit}
 .inter-anomaly{color:var(--red) !important}
 .inter-table .tl-sources{margin-top:5px}
 
+/* ===== 规则拆解：按规则文档分组 ===== */
+.rule-group{margin-bottom:22px}
+.rule-group-head{display:flex;align-items:baseline;justify-content:space-between;margin-bottom:8px;padding-left:2px}
+.rule-group-head h4{margin:0;font-size:13px;color:var(--accent2);letter-spacing:.5px}
+.rule-group-head h4::before{content:'§ ';color:var(--dim);font-weight:400}
+.rule-group-head span{font-size:10px;color:var(--dim)}
+
 @media(max-width:900px){
   .sidebar{width:220px}.search-box input{width:200px}
   .reader-wrap{flex-direction:column}.reader-side{width:100%}
