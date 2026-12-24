@@ -1,0 +1,49 @@
+{
+  "note": "有声读物的多音色分角色配置。roles 里每个角色 = 语音 + 语速偏移(%) + 音高偏移(Hz) + 可选 ffmpeg 音效链；series 下给某系列的 narrator 与 speaker_rules（按行首括号提示/说话人标签里的关键词匹配角色，顺序即优先级：先匹配者生效；cue_self 表示提示行本身也用该角色读；transient 表示该角色只作用于紧随其后的一句）。role 的 rate/pitch 为 edge-tts 的百分比/赫兹偏移；say 引擎忽略 rate/pitch（统一用 --rate）。",
+  "roles": {
+    "narrator": {"voice": "zh-CN-YunyangNeural", "rate": 0, "pitch": 0, "desc": "旁白 / 正文 / 公告条文（云扬：沉稳播报腔）"},
+    "stage": {"voice": "zh-CN-YunyangNeural", "rate": -4, "pitch": -8, "desc": "括号里的提示音、说话人标签行（压低一点读）"},
+    "young": {"voice": "zh-CN-YunxiNeural", "rate": 0, "pitch": 0, "desc": "青年的声音（云希）"},
+    "cold": {"voice": "zh-CN-YunjianNeural", "rate": -8, "pitch": -10, "desc": "阴冷的声音（云健，压慢压低）"},
+    "flat": {"voice": "zh-CN-YunxiaNeural", "rate": -20, "pitch": -10, "desc": "呆滞的声音（云夏，放得很慢很平）"},
+    "weak": {"voice": "zh-CN-XiaoxiaoNeural", "rate": -14, "pitch": -6, "desc": "虚弱的声音（晓晓，慢而轻）"},
+    "robot": {"voice": "zh-CN-YunyangNeural", "rate": -2, "pitch": -12, "fx": "highpass=f=240,lowpass=f=3200,volume=1.1,tremolo=f=28:d=0.22", "desc": "经过加工的电子音（旁白音色过无线电滤波 + 轻微颤音）"},
+    "system": {"voice": "zh-CN-YunjianNeural", "rate": 2, "pitch": -2, "desc": "【灰光】【系统消息】终端播报"},
+    "self": {"voice": "zh-CN-YunxiNeural", "rate": 0, "pitch": 0, "desc": "（我）第一人称说话"},
+    "holy": {"voice": "zh-CN-YunjianNeural", "rate": -10, "pitch": 2, "desc": "安魂者 / 庄重发言"},
+    "sen_sigma": {"voice": "zh-CN-XiaoxiaoNeural", "rate": -2, "pitch": 0, "desc": "议员·Σ"},
+    "sen_phi": {"voice": "zh-CN-XiaoyiNeural", "rate": 0, "pitch": 0, "desc": "议员·Φ"},
+    "sen_omega": {"voice": "zh-CN-YunxiaNeural", "rate": -6, "pitch": -4, "desc": "议员·Ω"},
+    "sen_alpha": {"voice": "zh-CN-YunxiNeural", "rate": -2, "pitch": 0, "desc": "议员·Α"},
+    "crowd": {"voice": "zh-CN-XiaoyiNeural", "rate": -8, "pitch": -10, "fx": "aecho=0.8:0.75:40:0.35", "transient": true, "desc": "混杂的人声 / 听众反应（带回声；只读紧随其后的一句，遇诗句/公告回到旁白）"}
+  },
+  "speak_map": {
+    "Σ": "西格玛",
+    "Φ": "斐",
+    "Ω": "欧米伽",
+    "Α": "阿尔法",
+    "&": "，"
+  },
+  "series": {
+    "永夜诗系列": {
+      "narrator": "narrator",
+      "speaker_rules": [
+        {"match": "呆滞的声音&阴冷的声音", "role": "flat"},
+        {"match": "阴冷的声音", "role": "cold"},
+        {"match": "呆滞的声音", "role": "flat"},
+        {"match": "经过加工的电子音", "role": "robot"},
+        {"match": "青年的声音", "role": "young"},
+        {"match": "虚弱的声音", "role": "weak"},
+        {"match": "安魂者", "role": "holy"},
+        {"match": "^我$", "role": "self"},
+        {"match": "议员[·.]?Σ", "role": "sen_sigma"},
+        {"match": "议员[·.]?Φ", "role": "sen_phi"},
+        {"match": "议员[·.]?Ω", "role": "sen_omega"},
+        {"match": "议员[·.]?Α", "role": "sen_alpha"},
+        {"match": "灰光|系统消息", "role": "system", "cue_self": true},
+        {"match": "模糊的声音", "role": "crowd"},
+        {"match": "混杂着的难以分辨的人声|听众|观众", "role": "crowd", "cue_self": true}
+      ]
+    }
+  }
+}

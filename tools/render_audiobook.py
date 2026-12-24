@@ -1,21 +1,26 @@
 #!/usr/bin/env python3
 """把站点原文渲染成逐句高亮的「有声视频读物」MP4（离线，只用本机工具）。
 
-依赖：macOS `say`（中文语音）、Node + tools/audiobook/node_modules/playwright-core（截屏）、`ffmpeg`。
+依赖：`edge-tts`（默认引擎，联网，多音色分角色；`pip install edge-tts`）或 macOS `say`（回退，--engine say）、
+Node + tools/audiobook/node_modules/playwright-core（截屏）、`ffmpeg`（libx264 + aac）。
 流程：
   1. 解析原文 md → 行/标题块 → 切句（每条句子是一个高亮单元）
-  2. 每句 `say` 合成 wav（带缓存）→ 修掉首尾静音 → 按 30fps 帧边界拼成整条音轨（文本时间轴精确到帧）
+  2. 按 data/audiobook_voices.json 给每句分配角色（旁白 / 括号提示 / 各说话人），
+     每句用该角色音色合成 wav（带缓存）→ 修掉首尾静音 → 按 30fps 帧边界拼成整条音轨（文本时间轴精确到帧）
   3. 按句分页，用 tools/audiobook/template.html + shot.js 逐状态截 1920×1080 图
-  4. ffmpeg concat 图片（每张持续时间=句子帧数）+ 音轨 → H.264/AAC MP4
+  4. ffmpeg concat 图片（每张持续时间=句子帧数）+ 音轨（edge 缺省 +5dB 并限幅）→ H.264/AAC MP4
 
 用法：
-  python3 tools/render_audiobook.py --series 永夜诗系列
-  python3 tools/render_audiobook.py 15438677 15438682 --voice Tingting --rate 190
+  python3 tools/render_audiobook.py --plan --series 永夜诗系列      # 只看角色/句数分配
+  python3 tools/render_audiobook.py --series 永夜诗系列               # 整系列（edge 多音色）
+  python3 tools/render_audiobook.py 15438677 --engine say --rate 190  # 回退本机 say（单一音色）
   python3 tools/render_audiobook.py --series 永夜诗系列 --size 1080x1920 --out renders_portrait
-可选：--bed 0.012 叠一层低通布朗噪底噪；--force 重渲；--jobs TTS 并发。
+可选：--voice 覆盖旁白音色；--pitch 全局音高偏移 Hz；--voices 换角色配置；--gain 响度增益 dB；
+      --bed 0.012 叠一层低通布朗噪底噪；--force 重渲；--jobs TTS 并发。
 """
 import argparse
 import array
+import asyncio
 import glob
 import hashlib
 import json
@@ -28,6 +33,11 @@ import threading
 import time
 import wave
 from concurrent.futures import ThreadPoolExecutor
+
+try:
+    import edge_tts
+except Exception:  # 允许只用 say 引擎
+    edge_tts = None
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SR = 22050
@@ -181,23 +191,175 @@ def paginate(blocks, budget=772, run_px=50):
 
 
 # ---------------- 语音 ----------------
-def tts_cached(text, voice, rate, cache_dir, jobs=1):
-    key = hashlib.md5(('%s|%s|%s' % (voice, rate, text)).encode('utf-8')).hexdigest()[:14]
+def is_cue(text):
+    t = (text or '').strip()
+    return bool(re.fullmatch(r'[（(].+[）)]', t) or re.fullmatch(r'\[.+\]', t) or re.fullmatch(r'【.+】', t))
+
+
+def load_voices(path):
+    if path and os.path.exists(path):
+        try:
+            return json.load(open(path, encoding='utf-8'))
+        except Exception as e:
+            print('WARN voices config unreadable: %s' % e)
+    return {'roles': {}, 'series': {}, 'speak_map': {}}
+
+
+def plan_roles(blocks, vcfg, series):
+    """给每个 block 打上 role。
+
+    - 括号提示行（（…）/ […] / 【…】）默认用 stage 声读；匹配到规则且规则带
+      cue_self 时改用该角色的音色读（如（听众的笑声）、【灰光】）。
+    - 说话人标签命中规则后，后续台词沿用该角色，直到下一条规则或新的 【…】 小节。
+    - transient 角色（如 crowd）只作用于紧随其后的那一句；若紧跟的是诗句（含 ~♪）
+      或公告句式，则回到旁白。
+    - 标题（# …）一律回到旁白。
+    """
+    scfg = (vcfg.get('series') or {}).get(series) or {}
+    rules = scfg.get('speaker_rules') or []
+    narrator = scfg.get('narrator') or 'narrator'
+    roles = vcfg.get('roles') or {}
+    cur = narrator
+    pending = None
+    for i, b in enumerate(blocks):
+        if b['kind'] == 'heading':
+            b['role'] = narrator
+            cur, pending = narrator, None
+            continue
+        t = b['text']
+        if is_cue(t):
+            rule = None
+            for r in rules:
+                if re.search(r['match'], t):
+                    rule = r
+                    break
+            if rule:
+                role = rule['role']
+                b['role'] = role if rule.get('cue_self') else 'stage'
+                if (roles.get(role) or {}).get('transient'):
+                    pending = role
+                    cur = narrator
+                else:
+                    cur, pending = role, None
+            else:
+                b['role'] = 'stage'
+                if t.startswith('【'):
+                    cur, pending = narrator, None
+            continue
+        if pending:
+            role = pending
+            pending = None
+            nxt = ''
+            for nb in blocks[i + 1:]:
+                if nb['kind'] != 'heading' and not is_cue(nb['text']):
+                    nxt = nb['text']
+                    break
+            song = re.search(r'[~～♪♫]', t) or re.search(r'[~～♪♫]', nxt)
+            if song or re.match(r'(警报|请各位|赞美)', t):
+                role = narrator
+            b['role'] = role
+        else:
+            b['role'] = cur
+    return blocks
+
+
+def role_spec(vcfg, role, args):
+    """把 roles 配置 + CLI 覆盖 解析成合成参数 (voice, rate, pitch, fx)。"""
+    roles = vcfg.get('roles') or {}
+    r = roles.get(role) or roles.get('narrator') or {}
+    voice = r.get('voice') or args.voice
+    if role == (vcfg.get('series', {}).get(getattr(args, '_series', ''), {}) or {}).get('narrator') and args.voice:
+        voice = args.voice  # --voice 只覆盖旁白音色
+    rate = int(r.get('rate', 0) or 0)
+    pitch = int(r.get('pitch', 0) or 0) + int(getattr(args, 'pitch', 0) or 0)
+    fx = r.get('fx') or ''
+    if args.engine == 'say':
+        return (args.voice or 'Tingting', args.rate, 0, '')
+    cli_pct = 0
+    if getattr(args, 'rate', 190) and args.rate != 190:
+        cli_pct = int(round((args.rate / 190.0 - 1) * 100))
+    return (voice, rate + cli_pct, pitch, fx)
+
+
+def _edge_rate(pct):
+    return ('+%d%%' % pct) if pct >= 0 else ('%d%%' % pct)
+
+
+def _edge_pitch(hz):
+    return ('+%dHz' % hz) if hz >= 0 else ('%dHz' % hz)
+
+
+def tts_cached(text, spec, cache_dir, engine='edge', mp3_dir=None):
+    """返回该句的 22050Hz 单声道 WAV 路径（按 语音/语速/音高/音效/文本 缓存）。"""
+    voice, rate, pitch, fx = spec
+    if not re.search(r'[\u4e00-\u9fffA-Za-z0-9]', text):
+        # 纯标点/省略号：任何 TTS 都读不出音，直接给一段静音（后续统一按 0.8s 停顿处理）
+        silent = os.path.join(cache_dir, 'silent.wav')
+        if not (os.path.exists(silent) and os.path.getsize(silent) > 44):
+            tmp = '%s.%d.%d.tmp' % (silent, os.getpid(), threading.get_ident())
+            with wave.open(tmp, 'wb') as w:
+                w.setnchannels(1)
+                w.setsampwidth(2)
+                w.setframerate(SR)
+                w.writeframes(zeros(int(SR * 0.1)).tobytes())
+            try:
+                os.replace(tmp, silent)
+            except OSError:
+                pass  # 其它线程已写入
+        return silent
+    if engine == 'say':
+        key = hashlib.md5(('%s|%s|%s' % (voice, rate, text)).encode('utf-8')).hexdigest()[:14]
+    else:
+        key = hashlib.md5(('edge|%s|%s|%s|%s|%s' % (voice, rate, pitch, fx, text)).encode('utf-8')).hexdigest()[:14]
     path = os.path.join(cache_dir, key + '.wav')
-    if os.path.exists(path):
+    if os.path.exists(path) and os.path.getsize(path) > 44:
         return path
-    tmp = '%s.%d.%d.tmp' % (path, os.getpid(), threading.get_ident())
-    cmd = ['say', '-v', voice, '-r', str(rate), '--file-format=WAVE',
-           '--data-format=LEI16@%d' % SR, '-o', tmp, '--', text if not text.startswith('-') else ' ' + text]
+    if engine == 'say':
+        tmp = '%s.%d.%d.tmp' % (path, os.getpid(), threading.get_ident())
+        cmd = ['say', '-v', voice, '-r', str(rate), '--file-format=WAVE',
+               '--data-format=LEI16@%d' % SR, '-o', tmp, '--', text if not text.startswith('-') else ' ' + text]
+        last = None
+        for attempt in range(3):
+            r = subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
+            if r.returncode == 0 and os.path.exists(tmp) and os.path.getsize(tmp) > 44:
+                os.replace(tmp, path)
+                return path
+            last = r.stderr
+            time.sleep(0.6)
+        raise RuntimeError('say failed for %r: %s' % (text, (last or '').strip()))
+
+    # edge-tts
+    if edge_tts is None:
+        raise RuntimeError('edge-tts 未安装：pip install edge-tts（或改用 --engine say）')
+    os.makedirs(mp3_dir, exist_ok=True)
+    mp3 = os.path.join(mp3_dir, key + '.mp3')
     last = None
-    for attempt in range(3):
-        r = subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
-        if r.returncode == 0 and os.path.exists(tmp) and os.path.getsize(tmp) > 44:
-            os.replace(tmp, path)
-            return path
-        last = r.stderr
-        time.sleep(0.6)
-    raise RuntimeError('say failed for %r: %s' % (text, (last or '').strip()))
+    if not (os.path.exists(mp3) and os.path.getsize(mp3) > 200):
+        for attempt in range(4):
+            try:
+                async def _do(p=mp3):
+                    c = edge_tts.Communicate(text, voice, rate=_edge_rate(rate), pitch=_edge_pitch(pitch))
+                    await c.save(p + '.part')
+                asyncio.run(_do())
+                if os.path.exists(mp3 + '.part') and os.path.getsize(mp3 + '.part') > 200:
+                    os.replace(mp3 + '.part', mp3)
+                    break
+                last = 'empty mp3'
+            except Exception as e:  # 网络抖动重试
+                last = repr(e)
+            time.sleep(1.2 + attempt * 0.8)
+        else:
+            raise RuntimeError('edge-tts failed for %r (%s %s): %s' % (text, voice, _edge_rate(rate), last))
+    tmp = '%s.%d.%d.tmp.wav' % (path, os.getpid(), threading.get_ident())
+    cmd = ['ffmpeg', '-y', '-hide_banner', '-loglevel', 'error', '-i', mp3]
+    if fx:
+        cmd += ['-af', fx]
+    cmd += ['-ac', '1', '-ar', str(SR), '-sample_fmt', 's16', tmp]
+    r = subprocess.run(cmd, capture_output=True, text=True)
+    if r.returncode != 0 or not os.path.exists(tmp):
+        raise RuntimeError('ffmpeg decode failed for %s: %s' % (mp3, (r.stderr or '')[-300:]))
+    os.replace(tmp, path)
+    return path
 
 
 def _frame_loud(chunk, thresh):
@@ -282,17 +444,32 @@ def render_one(path, meta, args, out_dir, work_dir, idx, total, credit):
         print('SKIP %s (%s)' % (out_name, os.path.basename(out_path)))
         return {'id': at_id, 'title': title, 'file': out_name, 'skipped': True}
 
+    args._series = meta.get('series', '')
     body = parse_article(path)[1]
     blocks = make_blocks(body, title)
+    vcfg = load_voices(args.voices)
+    plan_roles(blocks, vcfg, meta.get('series', ''))
+    smap = vcfg.get('speak_map') or {}
+    for b in blocks:
+        for sn in b['sents']:
+            sp = sn['speech']
+            for k, v in smap.items():
+                if k in sp:
+                    sp = sp.replace(k, v)
+            sn['speech'] = re.sub(r'\s+', ' ', sp).strip()
     pages = paginate(blocks, budget=args.budget)
     order = build_states(pages, meta)
     M = make_meta(meta, title, short, no, idx, total, credit)
 
     tts_dir = os.path.join(work_dir, 'tts')
     os.makedirs(tts_dir, exist_ok=True)
-    texts = [pages[pi]['blocks'][bi]['sents'][si]['speech'] for pi, bi, si in order]
+    mp3_dir = os.path.join(work_dir, 'tts_edge_src')
+    tasks = []
+    for pi, bi, si in order:
+        blk = pages[pi]['blocks'][bi]
+        tasks.append((blk['sents'][si]['speech'], role_spec(vcfg, blk.get('role', 'narrator'), args)))
     with ThreadPoolExecutor(max_workers=args.jobs) as ex:
-        wavs = list(ex.map(lambda t: tts_cached(t, args.voice, args.rate, tts_dir), texts))
+        wavs = list(ex.map(lambda t: tts_cached(t[0], t[1], tts_dir, args.engine, mp3_dir), tasks))
 
     intro_frames = int(round(args.intro * fps))
     outro_frames = int(round(args.outro * fps))
@@ -368,14 +545,19 @@ def render_one(path, meta, args, out_dir, work_dir, idx, total, credit):
     fade_out = max(0.0, dur - 0.75)
     cmd = ['ffmpeg', '-y', '-hide_banner', '-loglevel', 'error',
            '-f', 'concat', '-safe', '0', '-i', list_path]
+    gain = args.gain if args.gain is not None else (5.0 if args.engine == 'edge' else 0.0)
+    again = ('volume=%.2fdB,alimiter=limit=0.95:level=disabled' % gain) if gain else ''
     if args.bed > 0:
         cmd += ['-i', audio_path, '-f', 'lavfi', '-t', '%.3f' % dur,
                 '-i', 'anoisesrc=color=brown:sample_rate=%d:amplitude=0.35' % SR]
         fc = ('[2:a]lowpass=f=170,volume=%.4f,afade=t=in:st=0:d=1.2[a2];'
-              '[1:a][a2]amix=inputs=2:duration=first:normalize=0[aout]' % args.bed)
+              '[1:a][a2]amix=inputs=2:duration=first:normalize=0%s[aout]' %
+              (args.bed, (',' + again) if again else ''))
         cmd += ['-filter_complex', fc, '-map', '0:v', '-map', '[aout]']
     else:
         cmd += ['-i', audio_path, '-map', '0:v', '-map', '1:a']
+        if again:
+            cmd += ['-af', again]
     cmd += ['-vf', 'fps=%d,format=yuv420p,fade=t=in:st=0:d=0.45,fade=t=out:st=%.3f:d=0.7' % (fps, fade_out),
             '-c:v', 'libx264', '-preset', args.preset, '-crf', str(args.crf), '-r', str(fps), '-g', str(fps * 2),
             '-c:a', 'aac', '-b:a', '128k', '-ar', str(SR), '-ac', '1',
@@ -396,21 +578,27 @@ def render_one(path, meta, args, out_dir, work_dir, idx, total, credit):
         idx, total, at_id, mmss(dur), size / 1048576, len(pages), len(order), total_frames, dur), flush=True)
     return {'id': at_id, 'title': title, 'file': out_name, 'duration': round(dur, 2),
             'frames': total_frames, 'pages': len(pages), 'sentences': len(order),
-            'bytes': size, 'voice': args.voice, 'rate': args.rate, 'fps': fps, 'size': args.size}
+            'bytes': size, 'engine': args.engine, 'fps': fps, 'size': args.size,
+            'roles': sorted(set(pages[pi]['blocks'][bi].get('role', 'narrator') for pi, bi, _ in order))}
 
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('ids', nargs='*')
     ap.add_argument('--series', default='')
-    ap.add_argument('--voice', default='Tingting')
-    ap.add_argument('--rate', type=int, default=190)
+    ap.add_argument('--engine', default='edge', choices=['edge', 'say'], help='edge=edge-tts 多音色（默认）；say=macOS 本机语音')
+    ap.add_argument('--voice', default='', help='覆盖旁白音色（edge: zh-CN-YunyangNeural 等；say: Tingting）')
+    ap.add_argument('--pitch', type=int, default=0, help='全局音高偏移 Hz（edge，叠加在各角色之上）')
+    ap.add_argument('--voices', default=os.path.join(ROOT, 'data', 'audiobook_voices.json'), help='多音色角色配置')
+    ap.add_argument('--plan', action='store_true', help='只打印每篇的角色/句数分配，不渲染')
+    ap.add_argument('--rate', type=int, default=190, help='语速：say=每分钟词数；edge=按 190 为基准换算成百分比偏移')
     ap.add_argument('--fps', type=int, default=30)
     ap.add_argument('--size', default='1920x1080')
     ap.add_argument('--crf', type=int, default=23)
     ap.add_argument('--preset', default='medium')
     ap.add_argument('--out', default='renders')
     ap.add_argument('--work', default='/tmp/audiobook_work')
+    ap.add_argument('--gain', type=float, default=None, help='响度增益 dB（缺省：edge 引擎 +5.0，say 引擎 0；带 alimiter 防削波）')
     ap.add_argument('--bed', type=float, default=0.0)
     ap.add_argument('--jobs', type=int, default=4)
     ap.add_argument('--force', action='store_true')
@@ -443,6 +631,26 @@ def main():
         sys.exit(2)
     if args.max:
         picked = picked[:args.max]
+
+    if args.plan:
+        vcfg = load_voices(args.voices)
+        from collections import Counter
+        for p, meta in picked:
+            args._series = meta.get('series', '')
+            body = parse_article(p)[1]
+            blocks = make_blocks(body, meta['title'])
+            plan_roles(blocks, vcfg, meta.get('series', ''))
+            cnt = Counter()
+            for b in blocks:
+                cnt[b.get('role', 'narrator')] += len(b['sents'])
+            cues = [(b['text'][:18], b.get('role')) for b in blocks if is_cue(b['text']) and b.get('role') == 'stage']
+            voices = {}
+            for r in cnt:
+                voices[r] = role_spec(vcfg, r, args)[0].replace('zh-CN-', '').replace('Neural', '')
+            print(meta.get('id'), meta.get('title'), dict(cnt))
+            print('   voices:', voices)
+            print('   cues:', ' | '.join('%s->%s' % (c, r) for c, r in cues[:14]))
+        sys.exit(0)
 
     series_name = picked[0][1].get('series', '未分类')
     out_dir = os.path.join(ROOT, args.out, series_name) if args.out else os.path.join(ROOT, args.out)

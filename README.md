@@ -29,7 +29,7 @@ data/
 index.html / style.css / app.js / data.js   可视化工作台（站点根目录，GitHub Pages 直接托管）
 tools/build_data.py     把 data/ 打包成根目录的 data.js
 tools/build_rule_docs.py  从原文抽规则文档的编号条文，与 rule_analysis.json 合并成 rule_docs.json
-tools/render_audiobook.py 把原文渲染成逐句高亮的有声视频读物 MP4（离线，依赖 say / Chrome / ffmpeg）
+tools/render_audiobook.py 把原文渲染成逐句高亮的有声视频读物 MP4（edge-tts 多音色 / say 回退、Chrome、ffmpeg）
 tools/audiobook/template.html  视频画面模板（1920×1080，深色档案风，逐句高亮）
 tools/audiobook/shot.js        画面模板的逐状态截屏 worker（playwright-core）
 ```
@@ -55,15 +55,24 @@ python3 -m http.server 8765
 
 ## 有声视频读物（离线渲染）
 
-把原文做成「逐句高亮 + 旁白」的 MP4（画面同站点深色档案风）。依赖全部在本机：macOS `say`（中文语音，默认 Tingting）、Node + `tools/audiobook/node_modules/playwright-core`（`cd tools/audiobook && npm i`，用系统 Chrome 截屏）、`ffmpeg`（libx264 + aac）。
+把原文做成「逐句高亮 + 旁白」的 MP4（画面同站点深色档案风）。语音默认用 **edge-tts**（微软在线语音，需联网，`pip install edge-tts`），支持按角色换音色；也可 `--engine say` 回退到 macOS 本机 `say`（单一音色）。其余依赖：Node + `tools/audiobook/node_modules/playwright-core`（`cd tools/audiobook && npm i`，用系统 Chrome 截屏）、`ffmpeg`（libx264 + aac）。
 
 ```bash
-python3 tools/render_audiobook.py --series 永夜诗系列          # 整系列
-python3 tools/render_audiobook.py 15438677 --voice Tingting --rate 190
+python3 tools/render_audiobook.py --series 永夜诗系列 --plan      # 只看每篇角色/句数分配，不渲染
+python3 tools/render_audiobook.py --series 永夜诗系列             # 整系列（edge 多音色）
+python3 tools/render_audiobook.py 15438677 --voice zh-CN-YunxiNeural --pitch -20   # 只改旁白音色 / 整体音高
+python3 tools/render_audiobook.py 15438677 --engine say --rate 190  # 回退本机 say（Tingting）
 python3 tools/render_audiobook.py --series 永夜诗系列 --size 1080x1920 --out renders_portrait  # 竖屏
 ```
 
-流程：原文 md → 行/标题块 → 切句 → 逐句 `say` 合成（按文本缓存于 `/tmp/audiobook_work/tts`）→ 去掉首尾静音、按 30fps 帧边界拼音轨（时间轴与句子严格对齐）→ 按句分页 → `shot.js` 逐状态截图 → `ffmpeg` concat（每图持续时长 = 该句帧数）+ 音轨。产物在 `renders/<系列>/<序号>_<短名>.mp4` 与 `manifest.json`（不入 git，`.gitignore` 已忽略）。常用参数：`--crf 23`、`--grain 0.015`（背景颗粒，0 关闭）、`--bed 0.012`（低通噪声底噪）、`--fps 30`、`--force` 重渲、`--max N` 只渲前 N 篇。
+流程：原文 md → 行/标题块 → 切句 → `plan_roles` 按行首括号提示/说话人标签分配角色 → 逐句按「角色音色」合成（wav 缓存于 `/tmp/audiobook_work/tts`，edge 的 mp3 原文缓存于 `tts_edge_src`）→ 去掉首尾静音、按 30fps 帧边界拼音轨（时间轴与句子严格对齐）→ 按句分页 → `shot.js` 逐状态截图 → `ffmpeg` concat（每图持续时长 = 该句帧数）+ 音轨。产物在 `renders/<系列>/<序号>_<短名>.mp4` 与 `manifest.json`（含 `engine` 与用到的 `roles`；不入 git，`.gitignore` 已忽略）。常用参数：`--crf 23`、`--grain 0.015`（背景颗粒，0 关闭）、`--bed 0.012`（低通噪声底噪）、`--gain`（响度增益 dB，edge 缺省 +5 并带限幅）、`--fps 30`、`--jobs 4`、`--force` 重渲、`--max N` 只渲前 N 篇。
+
+多音色分角色配置在 `data/audiobook_voices.json`：
+- `roles`：每个角色 = `voice`（edge 音色名）+ `rate`（语速偏移 %）+ `pitch`（音高偏移 Hz）+ 可选 `fx`（ffmpeg 滤镜，如电子音的 `tremolo`、人声回声 `aecho`）；`transient: true` 表示该角色只读紧随其后的一句。
+- `speak_map`：朗读前替换（如 Σ→西格玛、Φ→斐、Ω→欧米伽、Α→阿尔法、&→，）。
+- `series.<系列>`：`narrator` 旁白角色 + `speaker_rules`（按顺序匹配提示行文本的正则 → 角色；`cue_self: true` 表示提示行本身也用该角色读）。
+
+永夜诗系列当前角色：旁白 Yunyang；`stage`（括号里的提示音/说话人标签）、`cold`（阴冷的声音，Yunjian 压慢压低）、`flat`（呆滞的声音，Yunxia 放慢）、`young`（云希）、`weak`（晓晓）、`holy`（安魂者）、`self`（我）、`robot`（经过加工的电子音，带无线电滤波 + 颤音）、`system`（【灰光】【系统消息】）、`sen_sigma/phi/omega/alpha`（四名议员各一音色）、`crowd`（混杂人声/听众反应，带回声，只作用一句；后跟诗句或公告时回到旁白）。规则未命中的提示行用 `stage` 读，未配置的系列全部用旁白。
 
 ## 在线访问（GitHub Pages）
 
