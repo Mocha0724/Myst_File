@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>怪谈档案馆 · 有声读物模板</title>
+<style>
+  :root{
+    --bg:#0b0d11; --ink:#f5eedd; --ink-dim:#6a7482; --ink-mid:#9199a6;
+    --accent:#c8a45c; --accent2:#e0c07a; --dim:#5c6572;
+    --serif:"Songti SC","STSong","Noto Serif CJK SC","Source Han Serif SC",serif;
+    --sans:"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0;background:var(--bg);overflow:hidden}
+  body{font-family:var(--serif);color:var(--ink);-webkit-font-smoothing:antialiased}
+  #stage{position:relative;width:100vw;height:100vh;overflow:hidden;
+    background:radial-gradient(1300px 760px at 50% 8%,#1d222c 0%,#12151b 56%,#0a0c10 100%)}
+  #stage::before{content:'';position:absolute;inset:0;pointer-events:none;
+    background:radial-gradient(ellipse at 50% 45%,transparent 52%,rgba(0,0,0,.58) 100%)}
+  .grain{position:absolute;inset:0;width:100%;height:100%;opacity:.9;pointer-events:none;mix-blend-mode:screen}
+  .corner{position:absolute;width:30px;height:30px;border:1px solid rgba(200,164,92,.42);pointer-events:none}
+  .corner.tl{top:44px;left:52px;border-right:none;border-bottom:none}
+  .corner.tr{top:44px;right:52px;border-left:none;border-bottom:none}
+  .corner.bl{bottom:44px;left:52px;border-right:none;border-top:none}
+  .corner.br{bottom:44px;right:52px;border-left:none;border-top:none}
+
+  /* ---------- 正文页 ---------- */
+  .top{position:absolute;top:66px;left:104px;right:104px;display:flex;justify-content:space-between;align-items:baseline;
+    font-family:var(--sans);font-size:21px;letter-spacing:.2em;color:var(--ink-mid)}
+  .top .k{color:var(--accent)}
+  .top .num{color:var(--dim);margin-left:20px;letter-spacing:.1em}
+  .top .brand{color:var(--dim);letter-spacing:.32em}
+  .main{position:absolute;top:160px;left:150px;right:150px;bottom:130px;overflow:hidden;display:flex;flex-direction:column}
+  .run{font-family:var(--sans);font-size:22px;letter-spacing:.16em;color:rgba(200,164,92,.72);margin-bottom:20px;flex:none}
+  .page-title{font-size:46px;font-weight:700;letter-spacing:.06em;line-height:1.4;margin:0 0 26px -33px;padding-left:30px;
+    border-left:3px solid transparent;color:#b3965a}
+  .page-title.on{color:#fff1cc;border-left-color:var(--accent)}
+  .lines{font-size:41px;line-height:1.78;letter-spacing:.02em}
+  .blk{color:var(--ink-dim);white-space:pre-wrap;word-break:break-word;margin-left:-33px;padding-left:30px;
+    border-left:3px solid transparent}
+  .blk.on{color:#f6efdd;border-left-color:var(--accent)}
+  .blk b{color:var(--ink-mid);font-weight:700}
+  .blk.on b{color:#fff6e0}
+  .sn{display:inline}
+  .bottom{position:absolute;left:104px;right:104px;bottom:46px}
+  .foot{display:flex;justify-content:space-between;align-items:center;font-family:var(--sans);font-size:19px;
+    letter-spacing:.12em;color:var(--dim);margin-bottom:14px}
+  .foot .t{font-variant-numeric:tabular-nums;letter-spacing:.06em}
+  .bar{height:2px;background:rgba(255,255,255,.08);border-radius:2px;overflow:hidden}
+  .bar i{display:block;height:2px;background:linear-gradient(90deg,#7d6434,var(--accent2));border-radius:2px}
+
+  /* ---------- 片头 / 片尾 ---------- */
+  .center{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:0 140px}
+  .kicker{font-family:var(--sans);font-size:25px;letter-spacing:.52em;padding-left:.52em;color:var(--accent);margin-bottom:40px}
+  .center h1{margin:0;font-weight:700;color:var(--ink);letter-spacing:.1em;line-height:1.18}
+  .intro h1{font-size:132px}
+  .outro h1{font-size:88px}
+  .full{font-size:30px;color:var(--ink-mid);letter-spacing:.14em;margin-top:30px}
+  .rule{width:150px;height:1px;background:rgba(200,164,92,.62);margin:48px 0 34px}
+  .credit{font-family:var(--sans);font-size:21px;line-height:2.1;letter-spacing:.16em;color:var(--dim)}
+  .bye{font-family:var(--sans);font-size:24px;letter-spacing:.62em;padding-left:.62em;color:var(--dim);margin-bottom:40px}
+  .link{font-family:var(--sans);font-size:23px;letter-spacing:.12em;color:var(--ink-mid);margin-top:38px}
+  .brandline{position:absolute;bottom:60px;left:0;right:0;text-align:center;font-family:var(--sans);font-size:19px;
+    letter-spacing:.36em;color:var(--dim)}
+</style>
+</head>
+<body>
+<div id="stage"></div>
+<script>
+  // 颗粒强度：模板默认 0.05；可用 ?grain=0.02 / ?grain=0 微调（渲染脚本 --grain）
+  const GRAIN_OPACITY = (() => { const m = /[?&]grain=([0-9.]+)/.exec(location.search); return m ? parseFloat(m[1]) : 0.05; })();
+  const GRAIN_ALPHA = (GRAIN_OPACITY / 0.05 * 0.05).toFixed(4);
+  const CORNERS = '<span class="corner tl"></span><span class="corner tr"></span><span class="corner bl"></span><span class="corner br"></span>';
+  const GRAIN = '<svg class="grain" width="100%" height="100%" aria-hidden="true">' +
+    '<filter id="grainF"><feTurbulence type="fractalNoise" baseFrequency="0.82" numOctaves="2" stitchTiles="stitch"/>' +
+    '<feColorMatrix type="matrix" values="0 0 0 0 0.92  0 0 0 0 0.9  0 0 0 0 0.82  0 0 0 ' + GRAIN_ALPHA + ' 0"/></filter>' +
+    '<rect width="100%" height="100%" filter="url(#grainF)"/></svg>';
+  const st = () => document.getElementById('stage');
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  // 标题字号按字数收缩，保证长标题不撑破画面
+  const fitSize = (t, cap) => Math.max(52, Math.min(cap, Math.floor(1560 / (Math.max(1, [...String(t)].length) * 1.17))));
+
+  window.setState = function (s) {
+    const m = s.meta || {};
+    const head = CORNERS + GRAIN;
+    if (s.mode === 'intro') {
+      st().innerHTML = head + `<div class="center intro">
+        <div class="kicker">${esc(m.series)} · 第 ${m.index} 篇</div>
+        <h1 style="font-size:${fitSize(m.short, 132)}px">${esc(m.short)}</h1>
+        <div class="full">${esc(m.full)}</div>
+        <div class="rule"></div>
+        <div class="credit">${m.credit ? esc(m.credit) + '<br>' : ''}原著 八爪小喵</div>
+      </div><div class="brandline">怪 谈 档 案 馆 · 有 声 读 物</div>`;
+      return;
+    }
+    if (s.mode === 'outro') {
+      st().innerHTML = head + `<div class="center outro">
+        <div class="bye">本篇完</div>
+        <h1 style="font-size:${fitSize(m.short, 88)}px">${esc(m.short)}</h1>
+        <div class="link">原文出处 · bilibili 专栏 cv${esc(m.id)}</div>
+      </div><div class="brandline">怪 谈 档 案 馆 · 有 声 读 物</div>`;
+      return;
+    }
+    const p = s.page || {};
+    let body = '';
+    if (p.run) body += `<div class="run">${esc(p.run)}</div>`;
+    let lines = '';
+    (p.blocks || []).forEach((b, bi) => {
+      if (b.kind === 'heading') {
+        body += `<div class="page-title${bi === s.b ? ' on' : ''}">${b.spans.join('')}</div>`;
+      } else {
+        const inner = (b.spans || []).map((h, i) => `<span class="sn${(bi === s.b && i === s.s) ? ' on' : ''}">${h}</span>`).join('');
+        lines += `<div class="blk${bi === s.b ? ' on' : ''}">${inner}</div>`;
+      }
+    });
+    body += `<div class="lines">${lines}</div>`;
+    st().innerHTML = head +
+      `<div class="top"><div><span class="k">${esc(m.series)}</span><span class="num">第 ${m.index} 篇 / 共 ${m.total} 篇</span></div>
+        <div class="brand">怪谈档案馆 · 有声读物</div></div>
+      <div class="main">${body}</div>
+      <div class="bottom"><div class="foot"><span>${esc(m.series)} · ${esc(m.no)} ${esc(m.short)}</span>
+        <span class="t">${esc(s.time)} / ${esc(s.totalTime)}</span></div>
+        <div class="bar"><i style="width:${Math.max(0, Math.min(100, s.progress * 100)).toFixed(2)}%"></i></div></div>`;
+  };
+</script>
+</body>
+</html>

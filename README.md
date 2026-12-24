@@ -29,6 +29,9 @@ data/
 index.html / style.css / app.js / data.js   可视化工作台（站点根目录，GitHub Pages 直接托管）
 tools/build_data.py     把 data/ 打包成根目录的 data.js
 tools/build_rule_docs.py  从原文抽规则文档的编号条文，与 rule_analysis.json 合并成 rule_docs.json
+tools/render_audiobook.py 把原文渲染成逐句高亮的有声视频读物 MP4（离线，依赖 say / Chrome / ffmpeg）
+tools/audiobook/template.html  视频画面模板（1920×1080，深色档案风，逐句高亮）
+tools/audiobook/shot.js        画面模板的逐状态截屏 worker（playwright-core）
 ```
 
 规则拆解的数据来源：条文原文**不是手打的**，由 `tools/build_rule_docs.py` 从 `articles/` 的规则类篇目（须知 / 手册 / 告示 / 规章 / 报告 / 血书 / 公告）按原文条号逐字抽取（含 (1)(2) 子项）；「表层 / 隐藏」是人工解读，写在 `data/rule_analysis.json`。目前共 46 篇、861 条（异常克星 20 篇 + 笔记二 15 条已逐条拆完，共 265 条）。
@@ -49,6 +52,18 @@ python3 -m http.server 8765
 ```
 
 数据更新后重新打包：`python3 tools/build_data.py`。
+
+## 有声视频读物（离线渲染）
+
+把原文做成「逐句高亮 + 旁白」的 MP4（画面同站点深色档案风）。依赖全部在本机：macOS `say`（中文语音，默认 Tingting）、Node + `tools/audiobook/node_modules/playwright-core`（`cd tools/audiobook && npm i`，用系统 Chrome 截屏）、`ffmpeg`（libx264 + aac）。
+
+```bash
+python3 tools/render_audiobook.py --series 永夜诗系列          # 整系列
+python3 tools/render_audiobook.py 15438677 --voice Tingting --rate 190
+python3 tools/render_audiobook.py --series 永夜诗系列 --size 1080x1920 --out renders_portrait  # 竖屏
+```
+
+流程：原文 md → 行/标题块 → 切句 → 逐句 `say` 合成（按文本缓存于 `/tmp/audiobook_work/tts`）→ 去掉首尾静音、按 30fps 帧边界拼音轨（时间轴与句子严格对齐）→ 按句分页 → `shot.js` 逐状态截图 → `ffmpeg` concat（每图持续时长 = 该句帧数）+ 音轨。产物在 `renders/<系列>/<序号>_<短名>.mp4` 与 `manifest.json`（不入 git，`.gitignore` 已忽略）。常用参数：`--crf 23`、`--grain 0.015`（背景颗粒，0 关闭）、`--bed 0.012`（低通噪声底噪）、`--fps 30`、`--force` 重渲、`--max N` 只渲前 N 篇。
 
 ## 在线访问（GitHub Pages）
 

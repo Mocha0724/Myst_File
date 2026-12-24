@@ -1,0 +1,8 @@
+{
+  "name": "audiobook-shot",
+  "private": true,
+  "description": "逐句高亮截屏worker（供 tools/render_audiobook.py 调用）",
+  "dependencies": {
+    "playwright-core": "^1.66.1"
+  }
+}
