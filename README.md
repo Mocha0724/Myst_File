@@ -35,6 +35,8 @@ tools/build_rule_docs.py  从原文抽规则文档的编号条文，与 rule_ana
 tools/render_audiobook.py 把原文渲染成逐句高亮的有声视频读物 MP4（edge-tts 多音色 / say 回退、Chrome、ffmpeg）
 tools/audiobook/template.html  视频画面模板（1920×1080，深色档案风，逐句高亮）
 tools/audiobook/shot.js        画面模板的逐状态截屏 worker（playwright-core）
+tools/build_audiobook_index.py  扫描 renders/ 生成本地观看索引页 renders/index.html（含封面帧）
+有声读物目录.command          双击打开本地目录页
 ```
 
 规则拆解的数据来源：条文原文**不是手打的**，由 `tools/build_rule_docs.py` 从 `articles/` 的规则类篇目（须知 / 手册 / 告示 / 规章 / 报告 / 血书 / 公告）按原文条号逐字抽取（含 (1)(2) 子项）；「表层 / 隐藏」是人工解读，写在 `data/rule_analysis.json`。目前共 46 篇、861 条（异常克星 20 篇 + 笔记二 15 条已逐条拆完，共 265 条）。
@@ -69,6 +71,8 @@ python3 tools/render_audiobook.py --series 永夜诗系列 --size 1080x1920 --ou
 ```
 
 流程：原文 md → 行/标题块 → 切句 → `plan_roles` 按行首括号提示/说话人标签分配角色 → 逐句按「角色音色」合成（wav 缓存于 `/tmp/audiobook_work/tts`，edge 的 mp3 原文缓存于 `tts_edge_src`）→ 去掉首尾静音、按 30fps 帧边界拼音轨（时间轴与句子严格对齐）→ 按句分页 → `shot.js` 逐状态截图 → `ffmpeg` concat（每图持续时长 = 该句帧数）+ 音轨。产物在 `renders/<系列>/<序号>_<短名>.mp4` 与 `manifest.json`（含 `engine`、`bg` 与用到的 `roles`；不入 git，`.gitignore` 已忽略）。常用参数：`--crf 23`、`--grain 0.015`（背景颗粒，0 关闭）、`--bed 0.012`（低通噪声底噪）、`--gain`（响度增益 dB，edge 缺省 +5 并带限幅）、`--fps 30`、`--jobs 4`、`--force` 重渲、`--max N` 只渲前 N 篇。
+
+观看方式（本地）：`python3 tools/build_audiobook_index.py` 扫描 `renders/` 与 `renders_say/` 生成 `renders/index.html`（总览，用标签在新版多音色与旧版单音色之间切换）、`renders_say/index.html`，并为每个视频从正片抽一帧做封面（`renders/posters/`）。页面可 `file://` 直接打开（双击根目录的 `有声读物目录.command` 也行），也可以 `python3 -m http.server 8765` 后访问 `http://localhost:8765/renders/index.html`。页面里点开即播，可按篇名 / 角色 / 背景 / 引擎过滤。视频与索引页都在 `.gitignore` 的 `renders/` 里，只存在于本机，不会随 Pages 发布；重渲后重新跑一次生成脚本即可刷新列表。
 
 背景氛围：画面可叠一张场景图（`data/audiobook_bgs/` 里的暗调场景，轻微模糊 + 降饱和压低，上面再盖一层渐变暗罩与中央 scrim 保证文字可读；片头 / 片尾的暗罩比正文页略轻，让场景露出来）。哪一篇用哪张写在 `data/audiobook_bgs.json`（`series.<系列>.ids` 按篇 id，`default` 兜底）。命令行 `--bg none` 关掉背景，`--bg 议会厅.jpg` 强制指定某张，`--bg-opacity 0.8` 微调背景不透明度（模板缺省 0.96；注意模板里 `brightness(1.02)` 与暗罩透明度是写死的，想整体更亮/更暗改 `template.html` 的 `.bg` 与 `.bgshade` 两处即可）。换背景图：把新图（1920×1080 左右）放进 `data/audiobook_bgs/`，在 `audiobook_bgs.json` 里把对应篇 id 指过去，重渲即可。`--plan` 会顺带打印每篇用哪张背景。
 
