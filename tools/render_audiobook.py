@@ -8,6 +8,7 @@ Node + tools/audiobook/node_modules/playwright-core（截屏）、`ffmpeg`（lib
   2. 按 data/audiobook_voices.json 给每句分配角色（旁白 / 括号提示 / 各说话人），
      每句用该角色音色合成 wav（带缓存）→ 修掉首尾静音 → 按 30fps 帧边界拼成整条音轨（文本时间轴精确到帧）
   3. 按句分页，用 tools/audiobook/template.html + shot.js 逐状态截 1920×1080 图
+     （背景氛围图按 data/audiobook_bgs.json 选：data/audiobook_bgs/ 下的暗调场景，参数 --bg / --bg-opacity）
   4. ffmpeg concat 图片（每张持续时间=句子帧数）+ 音轨（edge 缺省 +5dB 并限幅）→ H.264/AAC MP4
 
 用法：
@@ -16,6 +17,7 @@ Node + tools/audiobook/node_modules/playwright-core（截屏）、`ffmpeg`（lib
   python3 tools/render_audiobook.py 15438677 --engine say --rate 190  # 回退本机 say（单一音色）
   python3 tools/render_audiobook.py --series 永夜诗系列 --size 1080x1920 --out renders_portrait
 可选：--voice 覆盖旁白音色；--pitch 全局音高偏移 Hz；--voices 换角色配置；--gain 响度增益 dB；
+      --bg none 关背景 / --bg 议会厅.jpg 指定背景；--bg-opacity 背景不透明度；
       --bed 0.012 叠一层低通布朗噪底噪；--force 重渲；--jobs TTS 并发。
 """
 import argparse
@@ -26,6 +28,7 @@ import hashlib
 import json
 import math
 import os
+import pathlib
 import re
 import subprocess
 import sys
@@ -203,6 +206,28 @@ def load_voices(path):
         except Exception as e:
             print('WARN voices config unreadable: %s' % e)
     return {'roles': {}, 'series': {}, 'speak_map': {}}
+
+
+def load_bgs(path):
+    if path and os.path.exists(path):
+        try:
+            return json.load(open(path, encoding='utf-8'))
+        except Exception as e:
+            print('WARN bgs config unreadable: %s' % e)
+    return {'series': {}}
+
+
+def pick_bg(args, meta):
+    """选该篇的背景氛围图，返回文件路径（空字符串 = 不用背景）。"""
+    mode = (getattr(args, 'bg', '') or '').strip()
+    if mode in ('none', 'off', '0', '-'):
+        return ''
+    if mode and mode != 'auto':
+        return mode if os.path.isabs(mode) else os.path.join(args.bg_dir, mode)
+    cfg = load_bgs(getattr(args, 'bgs', ''))
+    sc = (cfg.get('series') or {}).get(meta.get('series', '')) or {}
+    name = (sc.get('ids') or {}).get(str(meta.get('id'))) or sc.get('default') or cfg.get('default') or ''
+    return os.path.join(args.bg_dir, name) if name else ''
 
 
 def plan_roles(blocks, vcfg, series):
@@ -528,6 +553,17 @@ def render_one(path, meta, args, out_dir, work_dir, idx, total, credit):
     states_path = os.path.join(article_work, 'states.json')
     json.dump(states, open(states_path, 'w', encoding='utf-8'), ensure_ascii=False)
     env = dict(os.environ, CHROME_PATH=os.environ.get('CHROME_PATH', CHROME), AB_GRAIN=str(args.grain))
+    bg_rel = ''
+    bg_path = pick_bg(args, meta)
+    if bg_path:
+        if os.path.exists(bg_path):
+            bg_abs = os.path.abspath(bg_path)
+            env['AB_BG'] = pathlib.Path(bg_abs).as_uri()
+            bg_rel = os.path.relpath(bg_abs, ROOT)
+            if getattr(args, 'bg_opacity', 0):
+                env['AB_BGOP'] = ('%g' % args.bg_opacity)
+        else:
+            print('  WARN bg not found: %s' % bg_path)
     r = subprocess.run(['node', SHOT_JS, states_path, img_dir, str(W), str(H)], capture_output=True, text=True, env=env)
     out_txt = (r.stdout or '') + (r.stderr or '')
     if r.returncode != 0 or 'OVERFLOW' in out_txt:
@@ -574,11 +610,13 @@ def render_one(path, meta, args, out_dir, work_dir, idx, total, credit):
     if abs(got - dur) > 0.35:
         print('  WARN duration mismatch %s: got %.2fs want %.2fs' % (at_id, got, dur))
     size = os.path.getsize(out_path)
-    print('[%d/%d] %s  %s  %.1fMB  pages=%d sents=%d frames=%d %.1fs' % (
-        idx, total, at_id, mmss(dur), size / 1048576, len(pages), len(order), total_frames, dur), flush=True)
+    print('[%d/%d] %s  %s  %.1fMB  pages=%d sents=%d frames=%d %.1fs  bg=%s' % (
+        idx, total, at_id, mmss(dur), size / 1048576, len(pages), len(order), total_frames, dur,
+        os.path.basename(bg_rel) if bg_rel else '-'), flush=True)
     return {'id': at_id, 'title': title, 'file': out_name, 'duration': round(dur, 2),
             'frames': total_frames, 'pages': len(pages), 'sentences': len(order),
             'bytes': size, 'engine': args.engine, 'fps': fps, 'size': args.size,
+            'bg': os.path.basename(bg_rel) if bg_rel else '',
             'roles': sorted(set(pages[pi]['blocks'][bi].get('role', 'narrator') for pi, bi, _ in order))}
 
 
@@ -604,6 +642,10 @@ def main():
     ap.add_argument('--force', action='store_true')
     ap.add_argument('--max', type=int, default=0)
     ap.add_argument('--grain', type=float, default=0.015, help='背景颗粒强度，0 关闭')
+    ap.add_argument('--bg', default='', help='背景氛围图：缺省/auto=按 data/audiobook_bgs.json 分配；none 关闭；也可给文件名或绝对路径')
+    ap.add_argument('--bgs', default=os.path.join(ROOT, 'data', 'audiobook_bgs.json'), help='背景图分配配置')
+    ap.add_argument('--bg-dir', default=os.path.join(ROOT, 'data', 'audiobook_bgs'), help='背景图目录')
+    ap.add_argument('--bg-opacity', type=float, default=0.0, help='背景图不透明度 0~1（0=模板默认 0.5）')
     ap.add_argument('--budget', type=float, default=772)
     ap.add_argument('--intro', type=float, default=3.4)
     ap.add_argument('--outro', type=float, default=2.8)
@@ -647,7 +689,8 @@ def main():
             voices = {}
             for r in cnt:
                 voices[r] = role_spec(vcfg, r, args)[0].replace('zh-CN-', '').replace('Neural', '')
-            print(meta.get('id'), meta.get('title'), dict(cnt))
+            bgp = pick_bg(args, meta)
+            print(meta.get('id'), meta.get('title'), dict(cnt), 'bg=%s' % (os.path.basename(bgp) if bgp else '-'))
             print('   voices:', voices)
             print('   cues:', ' | '.join('%s->%s' % (c, r) for c, r in cues[:14]))
         sys.exit(0)

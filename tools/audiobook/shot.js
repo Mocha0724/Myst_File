@@ -16,9 +16,23 @@ const path = require('path');
   const ctx = await browser.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: 1 });
   const page = await ctx.newPage();
   const grain = process.env.AB_GRAIN; // 缺省用模板自带强度；'0' 关闭
-  const q = (grain !== undefined && grain !== '') ? ('?grain=' + encodeURIComponent(grain)) : '';
+  const bg = process.env.AB_BG || ''; // 背景图地址（file:// 或 http/https）；空 = 纯色底
+  const bgop = process.env.AB_BGOP || '';
+  let q = (grain !== undefined && grain !== '') ? ('?grain=' + encodeURIComponent(grain)) : '';
+  if (bg) q += (q ? '&' : '?') + 'bg=' + encodeURIComponent(bg);
+  if (bgop) q += '&bgop=' + encodeURIComponent(bgop);
   await page.goto('file://' + path.resolve(__dirname, 'template.html') + q, { waitUntil: 'load' });
   await page.evaluate(() => document.fonts.ready.then(() => true));
+  if (bg) {
+    const ok = await page.evaluate(u => new Promise(res => {
+      const im = new Image();
+      im.onload = () => res(im.naturalWidth > 0);
+      im.onerror = () => res(false);
+      im.src = u;
+    }), bg);
+    if (!ok) { console.error('BG_FAIL ' + bg); process.exit(2); }
+    await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
+  }
 
   const overflow = [];
   for (let i = 0; i < states.length; i++) {

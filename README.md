@@ -25,6 +25,9 @@ data/
   rule_analysis.json    逐条拆解（按「文章 id → 条号」：表层 / 隐藏），人工整理
   rule_docs.json        规则文档全量条文 + 拆解的合并结果（脚本生成）
   analysis.json         整体分析（异常克星三关：谜题 / 一句话答案 / 评分 / 规则演化 / 运行原理 / 已证实 / 推测 / 未解）
+  audiobook_voices.json 有声读物多音色角色表（roles / speak_map / speaker_rules）
+  audiobook_bgs.json    有声读物背景氛围图分配（按篇 id 指定，可换图）
+  audiobook_bgs/        背景氛围图（1920×1080 暗调场景，6 张：永夜城景 / 议会厅 / 档案室 / 永夜通道 / 深潜导航厅 / 露娜酒馆）
   articles/<系列>/<id>.md   逐篇原文（含 frontmatter）
 index.html / style.css / app.js / data.js   可视化工作台（站点根目录，GitHub Pages 直接托管）
 tools/build_data.py     把 data/ 打包成根目录的 data.js
@@ -65,7 +68,9 @@ python3 tools/render_audiobook.py 15438677 --engine say --rate 190  # 回退本�
 python3 tools/render_audiobook.py --series 永夜诗系列 --size 1080x1920 --out renders_portrait  # 竖屏
 ```
 
-流程：原文 md → 行/标题块 → 切句 → `plan_roles` 按行首括号提示/说话人标签分配角色 → 逐句按「角色音色」合成（wav 缓存于 `/tmp/audiobook_work/tts`，edge 的 mp3 原文缓存于 `tts_edge_src`）→ 去掉首尾静音、按 30fps 帧边界拼音轨（时间轴与句子严格对齐）→ 按句分页 → `shot.js` 逐状态截图 → `ffmpeg` concat（每图持续时长 = 该句帧数）+ 音轨。产物在 `renders/<系列>/<序号>_<短名>.mp4` 与 `manifest.json`（含 `engine` 与用到的 `roles`；不入 git，`.gitignore` 已忽略）。常用参数：`--crf 23`、`--grain 0.015`（背景颗粒，0 关闭）、`--bed 0.012`（低通噪声底噪）、`--gain`（响度增益 dB，edge 缺省 +5 并带限幅）、`--fps 30`、`--jobs 4`、`--force` 重渲、`--max N` 只渲前 N 篇。
+流程：原文 md → 行/标题块 → 切句 → `plan_roles` 按行首括号提示/说话人标签分配角色 → 逐句按「角色音色」合成（wav 缓存于 `/tmp/audiobook_work/tts`，edge 的 mp3 原文缓存于 `tts_edge_src`）→ 去掉首尾静音、按 30fps 帧边界拼音轨（时间轴与句子严格对齐）→ 按句分页 → `shot.js` 逐状态截图 → `ffmpeg` concat（每图持续时长 = 该句帧数）+ 音轨。产物在 `renders/<系列>/<序号>_<短名>.mp4` 与 `manifest.json`（含 `engine`、`bg` 与用到的 `roles`；不入 git，`.gitignore` 已忽略）。常用参数：`--crf 23`、`--grain 0.015`（背景颗粒，0 关闭）、`--bed 0.012`（低通噪声底噪）、`--gain`（响度增益 dB，edge 缺省 +5 并带限幅）、`--fps 30`、`--jobs 4`、`--force` 重渲、`--max N` 只渲前 N 篇。
+
+背景氛围：画面可叠一张场景图（`data/audiobook_bgs/` 里的暗调场景，轻微模糊 + 降饱和压低，上面再盖一层渐变暗罩与中央 scrim 保证文字可读；片头 / 片尾的暗罩比正文页略轻，让场景露出来）。哪一篇用哪张写在 `data/audiobook_bgs.json`（`series.<系列>.ids` 按篇 id，`default` 兜底）。命令行 `--bg none` 关掉背景，`--bg 议会厅.jpg` 强制指定某张，`--bg-opacity 0.8` 微调背景不透明度（模板缺省 0.96；注意模板里 `brightness(1.02)` 与暗罩透明度是写死的，想整体更亮/更暗改 `template.html` 的 `.bg` 与 `.bgshade` 两处即可）。换背景图：把新图（1920×1080 左右）放进 `data/audiobook_bgs/`，在 `audiobook_bgs.json` 里把对应篇 id 指过去，重渲即可。`--plan` 会顺带打印每篇用哪张背景。
 
 多音色分角色配置在 `data/audiobook_voices.json`：
 - `roles`：每个角色 = `voice`（edge 音色名）+ `rate`（语速偏移 %）+ `pitch`（音高偏移 Hz）+ 可选 `fx`（ffmpeg 滤镜，如电子音的 `tremolo`、人声回声 `aecho`）；`transient: true` 表示该角色只读紧随其后的一句。

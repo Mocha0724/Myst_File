@@ -15,22 +15,33 @@
   body{font-family:var(--serif);color:var(--ink);-webkit-font-smoothing:antialiased}
   #stage{position:relative;width:100vw;height:100vh;overflow:hidden;
     background:radial-gradient(1300px 760px at 50% 8%,#1d222c 0%,#12151b 56%,#0a0c10 100%)}
-  #stage::before{content:'';position:absolute;inset:0;pointer-events:none;
+  #stage::before{content:'';position:absolute;inset:0;pointer-events:none;z-index:1;
     background:radial-gradient(ellipse at 50% 45%,transparent 52%,rgba(0,0,0,.58) 100%)}
-  .grain{position:absolute;inset:0;width:100%;height:100%;opacity:.9;pointer-events:none;mix-blend-mode:screen}
-  .corner{position:absolute;width:30px;height:30px;border:1px solid rgba(200,164,92,.42);pointer-events:none}
+  /* 背景氛围图（?bg=图片地址）：轻微模糊 + 降饱和压暗，上面再叠一层渐变暗罩保证文字可读 */
+  .bg{position:absolute;inset:-26px;background-size:cover;background-position:center;background-repeat:no-repeat;pointer-events:none;
+    filter:blur(1.4px) saturate(.72) brightness(1.02);opacity:var(--bgop,.96);z-index:0}
+  .bgshade{position:absolute;inset:0;pointer-events:none;z-index:1;
+    background:
+      linear-gradient(180deg,rgba(8,10,14,.88) 0%,rgba(8,10,14,.22) 15%,rgba(8,10,14,.26) 60%,rgba(8,10,14,.90) 100%),
+      radial-gradient(ellipse at 50% 46%,rgba(8,10,14,.30) 0%,rgba(8,10,14,.08) 52%,rgba(8,10,14,.46) 100%)}
+  #stage.mode-intro .bgshade,#stage.mode-outro .bgshade{
+    background:
+      linear-gradient(180deg,rgba(8,10,14,.86) 0%,rgba(8,10,14,.30) 22%,rgba(8,10,14,.32) 76%,rgba(8,10,14,.90) 100%),
+      radial-gradient(ellipse at 50% 48%,rgba(8,10,14,.36) 0%,rgba(8,10,14,.12) 56%,rgba(8,10,14,.48) 100%)}
+  .grain{position:absolute;inset:0;width:100%;height:100%;opacity:.9;pointer-events:none;mix-blend-mode:screen;z-index:3}
+  .corner{position:absolute;width:30px;height:30px;border:1px solid rgba(200,164,92,.42);pointer-events:none;z-index:4}
   .corner.tl{top:44px;left:52px;border-right:none;border-bottom:none}
   .corner.tr{top:44px;right:52px;border-left:none;border-bottom:none}
   .corner.bl{bottom:44px;left:52px;border-right:none;border-top:none}
   .corner.br{bottom:44px;right:52px;border-left:none;border-top:none}
 
   /* ---------- 正文页 ---------- */
-  .top{position:absolute;top:66px;left:104px;right:104px;display:flex;justify-content:space-between;align-items:baseline;
+  .top{position:absolute;z-index:2;top:66px;left:104px;right:104px;display:flex;justify-content:space-between;align-items:baseline;
     font-family:var(--sans);font-size:21px;letter-spacing:.2em;color:var(--ink-mid)}
   .top .k{color:var(--accent)}
   .top .num{color:var(--dim);margin-left:20px;letter-spacing:.1em}
   .top .brand{color:var(--dim);letter-spacing:.32em}
-  .main{position:absolute;top:160px;left:150px;right:150px;bottom:130px;overflow:hidden;display:flex;flex-direction:column}
+  .main{position:absolute;z-index:2;top:160px;left:150px;right:150px;bottom:130px;overflow:hidden;display:flex;flex-direction:column}
   .run{font-family:var(--sans);font-size:22px;letter-spacing:.16em;color:rgba(200,164,92,.72);margin-bottom:20px;flex:none}
   .page-title{font-size:46px;font-weight:700;letter-spacing:.06em;line-height:1.4;margin:0 0 26px -33px;padding-left:30px;
     border-left:3px solid transparent;color:#b3965a}
@@ -42,7 +53,7 @@
   .blk b{color:var(--ink-mid);font-weight:700}
   .blk.on b{color:#fff6e0}
   .sn{display:inline}
-  .bottom{position:absolute;left:104px;right:104px;bottom:46px}
+  .bottom{position:absolute;z-index:2;left:104px;right:104px;bottom:46px}
   .foot{display:flex;justify-content:space-between;align-items:center;font-family:var(--sans);font-size:19px;
     letter-spacing:.12em;color:var(--dim);margin-bottom:14px}
   .foot .t{font-variant-numeric:tabular-nums;letter-spacing:.06em}
@@ -50,7 +61,7 @@
   .bar i{display:block;height:2px;background:linear-gradient(90deg,#7d6434,var(--accent2));border-radius:2px}
 
   /* ---------- 片头 / 片尾 ---------- */
-  .center{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:0 140px}
+  .center{position:absolute;z-index:2;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:0 140px}
   .kicker{font-family:var(--sans);font-size:25px;letter-spacing:.52em;padding-left:.52em;color:var(--accent);margin-bottom:40px}
   .center h1{margin:0;font-weight:700;color:var(--ink);letter-spacing:.1em;line-height:1.18}
   .intro h1{font-size:132px}
@@ -60,7 +71,7 @@
   .credit{font-family:var(--sans);font-size:21px;line-height:2.1;letter-spacing:.16em;color:var(--dim)}
   .bye{font-family:var(--sans);font-size:24px;letter-spacing:.62em;padding-left:.62em;color:var(--dim);margin-bottom:40px}
   .link{font-family:var(--sans);font-size:23px;letter-spacing:.12em;color:var(--ink-mid);margin-top:38px}
-  .brandline{position:absolute;bottom:60px;left:0;right:0;text-align:center;font-family:var(--sans);font-size:19px;
+  .brandline{position:absolute;z-index:2;bottom:60px;left:0;right:0;text-align:center;font-family:var(--sans);font-size:19px;
     letter-spacing:.36em;color:var(--dim)}
 </style>
 </head>
@@ -70,6 +81,12 @@
   // 颗粒强度：模板默认 0.05；可用 ?grain=0.02 / ?grain=0 微调（渲染脚本 --grain）
   const GRAIN_OPACITY = (() => { const m = /[?&]grain=([0-9.]+)/.exec(location.search); return m ? parseFloat(m[1]) : 0.05; })();
   const GRAIN_ALPHA = (GRAIN_OPACITY / 0.05 * 0.05).toFixed(4);
+  // 背景氛围图：?bg=<图片地址>&bgop=<0~1 不透明度>
+  const BG_URL = (() => { const m = /[?&]bg=([^&]*)/.exec(location.search); return m ? decodeURIComponent(m[1]) : ''; })();
+  const BG_OP = (() => { const m = /[?&]bgop=([0-9.]+)/.exec(location.search); return m ? parseFloat(m[1]) : 0; })();
+  const BG_LAYER = BG_URL
+    ? `<div class="bg" style="background-image:url(&quot;${BG_URL.replace(/"/g, '%22')}&quot;)${BG_OP > 0 ? ';opacity:' + BG_OP : ''}"></div><div class="bgshade"></div>`
+    : '';
   const CORNERS = '<span class="corner tl"></span><span class="corner tr"></span><span class="corner bl"></span><span class="corner br"></span>';
   const GRAIN = '<svg class="grain" width="100%" height="100%" aria-hidden="true">' +
     '<filter id="grainF"><feTurbulence type="fractalNoise" baseFrequency="0.82" numOctaves="2" stitchTiles="stitch"/>' +
@@ -82,7 +99,8 @@
 
   window.setState = function (s) {
     const m = s.meta || {};
-    const head = CORNERS + GRAIN;
+    st().className = 'mode-' + (s.mode || 'page');
+    const head = BG_LAYER + CORNERS + GRAIN;
     if (s.mode === 'intro') {
       st().innerHTML = head + `<div class="center intro">
         <div class="kicker">${esc(m.series)} · 第 ${m.index} 篇</div>
