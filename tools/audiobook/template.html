@@ -5,8 +5,8 @@
 <title>怪谈档案馆 · 有声读物模板</title>
 <style>
   :root{
-    --bg:#0b0d11; --ink:#f5eedd; --ink-dim:#6a7482; --ink-mid:#9199a6;
-    --accent:#c8a45c; --accent2:#e0c07a; --dim:#5c6572;
+    --bg:#0b0d11; --ink:#f5eedd; --ink-dim:#8a92a1; --ink-mid:#a7aebb;
+    --accent:#c8a45c; --accent2:#e0c07a; --dim:#8a92a1;
     --serif:"Songti SC","STSong","Noto Serif CJK SC","Source Han Serif SC",serif;
     --sans:"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
   }
@@ -35,25 +35,35 @@
   .corner.bl{bottom:44px;left:52px;border-right:none;border-top:none}
   .corner.br{bottom:44px;right:52px;border-left:none;border-top:none}
 
+  /* 文字区磨砂玻璃底板（独立元素，避免影响 .main 的溢出测量）：把文字从背景图里「抬」出来，两侧仍露出场景 */
+  .plate{position:absolute;z-index:1;pointer-events:none;border-radius:12px;
+    background:linear-gradient(180deg,rgba(9,11,16,.78) 0%,rgba(9,11,16,.70) 55%,rgba(9,11,16,.78) 100%);
+    -webkit-backdrop-filter:blur(16px) saturate(118%);backdrop-filter:blur(16px) saturate(118%);
+    border:1px solid rgba(200,164,92,.15);
+    box-shadow:0 22px 70px rgba(0,0,0,.42), inset 0 1px 0 rgba(255,255,255,.04)}
+  .plate.p-page{top:132px;left:112px;right:112px;bottom:106px}
+  .plate.p-center{top:232px;left:196px;right:196px;bottom:206px;border-radius:16px;
+    background:linear-gradient(180deg,rgba(9,11,16,.74) 0%,rgba(9,11,16,.64) 55%,rgba(9,11,16,.74) 100%)}
+
   /* ---------- 正文页 ---------- */
   .top{position:absolute;z-index:2;top:66px;left:104px;right:104px;display:flex;justify-content:space-between;align-items:baseline;
-    font-family:var(--sans);font-size:21px;letter-spacing:.2em;color:var(--ink-mid)}
+    font-family:var(--sans);font-size:21px;letter-spacing:.2em;color:var(--ink-mid);text-shadow:0 1px 8px rgba(0,0,0,.85)}
   .top .k{color:var(--accent)}
   .top .num{color:var(--dim);margin-left:20px;letter-spacing:.1em}
   .top .brand{color:var(--dim);letter-spacing:.32em}
   .main{position:absolute;z-index:2;top:160px;left:150px;right:150px;bottom:130px;overflow:hidden;display:flex;flex-direction:column}
-  .run{font-family:var(--sans);font-size:22px;letter-spacing:.16em;color:rgba(200,164,92,.72);margin-bottom:20px;flex:none}
+  .run{font-family:var(--sans);font-size:22px;letter-spacing:.16em;color:rgba(214,180,110,.92);margin-bottom:20px;flex:none;text-shadow:0 1px 10px rgba(0,0,0,.6)}
   .page-title{font-size:46px;font-weight:700;letter-spacing:.06em;line-height:1.4;margin:0 0 26px -33px;padding-left:30px;
-    border-left:3px solid transparent;color:#b3965a}
+    border-left:3px solid transparent;color:#c9aa6a;text-shadow:0 2px 14px rgba(0,0,0,.65)}
   .page-title.on{color:#fff1cc;border-left-color:var(--accent)}
   .lines{font-size:41px;line-height:1.78;letter-spacing:.02em}
   .blk{color:var(--ink-dim);white-space:pre-wrap;word-break:break-word;margin-left:-33px;padding-left:30px;
-    border-left:3px solid transparent}
+    border-left:3px solid transparent;text-shadow:0 2px 12px rgba(0,0,0,.62)}
   .blk.on{color:#f6efdd;border-left-color:var(--accent)}
   .blk b{color:var(--ink-mid);font-weight:700}
   .blk.on b{color:#fff6e0}
   .sn{display:inline}
-  .bottom{position:absolute;z-index:2;left:104px;right:104px;bottom:46px}
+  .bottom{position:absolute;z-index:2;left:104px;right:104px;bottom:46px;text-shadow:0 1px 8px rgba(0,0,0,.85)}
   .foot{display:flex;justify-content:space-between;align-items:center;font-family:var(--sans);font-size:19px;
     letter-spacing:.12em;color:var(--dim);margin-bottom:14px}
   .foot .t{font-variant-numeric:tabular-nums;letter-spacing:.06em}
@@ -62,17 +72,17 @@
 
   /* ---------- 片头 / 片尾 ---------- */
   .center{position:absolute;z-index:2;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:0 140px}
-  .kicker{font-family:var(--sans);font-size:25px;letter-spacing:.52em;padding-left:.52em;color:var(--accent);margin-bottom:40px}
-  .center h1{margin:0;font-weight:700;color:var(--ink);letter-spacing:.1em;line-height:1.18}
+  .kicker{font-family:var(--sans);font-size:25px;letter-spacing:.52em;padding-left:.52em;color:var(--accent);margin-bottom:40px;text-shadow:0 1px 10px rgba(0,0,0,.6)}
+  .center h1{margin:0;font-weight:700;color:var(--ink);letter-spacing:.1em;line-height:1.18;text-shadow:0 3px 22px rgba(0,0,0,.6)}
   .intro h1{font-size:132px}
   .outro h1{font-size:88px}
-  .full{font-size:30px;color:var(--ink-mid);letter-spacing:.14em;margin-top:30px}
+  .full{font-size:30px;color:var(--ink-mid);letter-spacing:.14em;margin-top:30px;text-shadow:0 1px 10px rgba(0,0,0,.65)}
   .rule{width:150px;height:1px;background:rgba(200,164,92,.62);margin:48px 0 34px}
-  .credit{font-family:var(--sans);font-size:21px;line-height:2.1;letter-spacing:.16em;color:var(--dim)}
+  .credit{font-family:var(--sans);font-size:21px;line-height:2.1;letter-spacing:.16em;color:var(--dim);text-shadow:0 1px 8px rgba(0,0,0,.65)}
   .bye{font-family:var(--sans);font-size:24px;letter-spacing:.62em;padding-left:.62em;color:var(--dim);margin-bottom:40px}
-  .link{font-family:var(--sans);font-size:23px;letter-spacing:.12em;color:var(--ink-mid);margin-top:38px}
+  .link{font-family:var(--sans);font-size:23px;letter-spacing:.12em;color:var(--ink-mid);margin-top:38px;text-shadow:0 1px 10px rgba(0,0,0,.65)}
   .brandline{position:absolute;z-index:2;bottom:60px;left:0;right:0;text-align:center;font-family:var(--sans);font-size:19px;
-    letter-spacing:.36em;color:var(--dim)}
+    letter-spacing:.36em;color:var(--dim);text-shadow:0 1px 8px rgba(0,0,0,.85)}
 </style>
 </head>
 <body>
@@ -100,7 +110,8 @@
   window.setState = function (s) {
     const m = s.meta || {};
     st().className = 'mode-' + (s.mode || 'page');
-    const head = BG_LAYER + CORNERS + GRAIN;
+    const plate = BG_URL ? ('<div class="plate ' + (s.mode === 'page' || !s.mode ? 'p-page' : 'p-center') + '"></div>') : '';
+    const head = BG_LAYER + plate + CORNERS + GRAIN;
     if (s.mode === 'intro') {
       st().innerHTML = head + `<div class="center intro">
         <div class="kicker">${esc(m.series)} · 第 ${m.index} 篇</div>
