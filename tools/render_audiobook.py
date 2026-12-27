@@ -484,7 +484,7 @@ def render_one(path, meta, args, out_dir, work_dir, idx, total, credit):
             sn['speech'] = re.sub(r'\s+', ' ', sp).strip()
     pages = paginate(blocks, budget=args.budget)
     order = build_states(pages, meta)
-    M = make_meta(meta, title, short, no, idx, total, credit)
+    M = make_meta(meta, title, short, no, (int(no) if no.isdigit() else idx), total, credit)
 
     tts_dir = os.path.join(work_dir, 'tts')
     os.makedirs(tts_dir, exist_ok=True)
@@ -696,6 +696,16 @@ def main():
         sys.exit(0)
 
     series_name = picked[0][1].get('series', '未分类')
+    # 篇数基准取该系列在目录里的总篇数（优先 data/catalog.json），这样分批 / 按 id 补渲时
+    # 画面上的「第 N 篇 / 共 M 篇」仍然正确
+    series_total = 0
+    try:
+        _cat = json.load(open(os.path.join(ROOT, 'data', 'catalog.json'), encoding='utf-8'))
+        series_total = len((_cat.get(series_name) or [])) if isinstance(_cat, dict) else 0
+    except Exception:
+        series_total = 0
+    if not series_total:
+        series_total = sum(1 for _p, _m in metas if _m.get('series', '') == series_name)
     out_dir = os.path.join(ROOT, args.out, series_name) if args.out else os.path.join(ROOT, args.out)
     os.makedirs(out_dir, exist_ok=True)
     os.makedirs(args.work, exist_ok=True)
@@ -714,7 +724,7 @@ def main():
             manifest = []
     entries = []
     for i, (p, meta) in enumerate(picked, 1):
-        e = render_one(p, meta, args, out_dir, args.work, i, len(picked), credit)
+        e = render_one(p, meta, args, out_dir, args.work, i, series_total, credit)
         entries.append(e)
         if not e.get('skipped'):
             manifest = [x for x in manifest if x.get('id') != e['id']] + [e]

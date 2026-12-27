@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   const D = window.GUAI_DATA;
-  const SERIES = ['大洛山系列', '槐坡村系列', '异常克星系列', '永夜诗系列'];
+  const SERIES = ['大洛山系列', '槐坡村系列', '异常克星系列', '永夜诗系列', '南苗市系列'];
   const LS_KEY = 'guai_archive_v1';
 
   // ---------- 状态与持久化 ----------
@@ -93,7 +93,7 @@
   const articles = D.articles;
   const byId = Object.fromEntries(articles.map(a => [a.id, a]));
   let currentId = null;
-  let openSeries = { '大洛山系列': true, '槐坡村系列': false, '异常克星系列': false, '永夜诗系列': true };
+  let openSeries = { '大洛山系列': true, '槐坡村系列': false, '异常克星系列': false, '永夜诗系列': true, '南苗市系列': true };
 
   function renderChapters() {
     const filter = $('#seriesFilter').value;
@@ -255,6 +255,8 @@
           o.anchor = m ? +m[1] : 999;
         }
         o.phase = PHASES.find(p => time.includes(p)) || '全天';
+      } else if (o.series === '永夜诗系列') {
+        if (o.anchor == null) o.anchor = 0;
       } else if (o.anchor == null) {
         const map = { '第一挑战': 1, '第二挑战': 2, '第三挑战': 3, '最终节目': 4 };
         o.anchor = map[o.time] || 4;
@@ -266,7 +268,7 @@
   function renderTimeline() {
     const el = $('#view-timeline');
     const items = enrichTimeline(K('timeline'));
-    let html = `<div class="view-head"><div><h2>时间线</h2><div class="sub">每个系列采用适合它的叙事结构：登山步道 / 日历日轴 / 关卡流程</div></div></div>`;
+    let html = `<div class="view-head"><div><h2>时间线</h2><div class="sub">每个系列采用适合它的叙事结构：登山步道 / 日历日轴 / 关卡流程 / 三线并行</div></div></div>`;
     html += seriesRail('tl', items);
 
     // ===== 大洛山：步道线 + 幕后计划线 + 执勤记录线 =====
@@ -392,6 +394,35 @@
       html += `</div></div>`;
     });
     html += `</div></section>`;
+
+    // ===== 永夜诗：三线并行（外部线 / 晶灰市线 / 终局） =====
+    const yy = items.filter(x => x.series === '永夜诗系列');
+    const yyTracks = [
+      { key: '外部', no: 'A', name: '外部线 · 诗与执勤局', intro: '《永夜叙事诗》在外部世界的档案 · 坎组与震小队穿门入城 · 安魂者的交易', tag: '外部世界' },
+      { key: '晶灰市', no: 'B', name: '晶灰市线 · 城市与议会', intro: '长夜里的市民守则 · 日记与案件 · 议会、逃离计划与深潜导航厅', tag: '晶灰市' },
+      { key: '终局', no: 'C', name: '终局 · 上浮与后日谈', intro: '主系统失控与「赞美灰光」· 论坛更新 · 露娜城的亡灵法术起源', tag: '终章与后日谈' },
+    ].filter(tk => yy.some(x => (x.track || '外部') === tk.key));
+    if (yy.length) {
+      const cntOf = k => yy.filter(x => (x.track || '外部') === k).length;
+      html += `<section class="series-section" id="tl-永夜诗系列">
+        ${sectionHead('永夜诗系列', '永夜诗 · 三线并行', `外部线 ${cntOf('外部')} 条 · 晶灰市线 ${cntOf('晶灰市')} 条 · 终局 ${cntOf('终局')} 条`, yy.length)}
+        <div class="stage-list">`;
+      yyTracks.forEach(tk => {
+        const evs = yy.filter(x => (x.track || '外部') === tk.key).sort((a, b) => a.anchor - b.anchor);
+        html += `<div class="stage-block">
+          <div class="stage-head"><span class="stage-no">${tk.no}</span><div><div class="stage-name">${esc(tk.name)}<span class="stage-tag">${esc(tk.tag)}</span></div><div class="stage-intro">${esc(tk.intro)}</div><div class="stage-cnt">${evs.length} 个事件节点</div></div></div>
+          <div class="stage-events">`;
+        evs.forEach(e => {
+          html += `<div class="stage-event">
+            <div class="card-head"><h4>${esc(e.title)}</h4>${editBtn(e.id)}</div>
+            <div class="stage-time">${esc(e.time)}</div>
+            <p>${esc(e.desc)}</p>${srcTags(e)}
+          </div>`;
+        });
+        html += `</div></div>`;
+      });
+      html += `</div></section>`;
+    }
 
     el.innerHTML = html;
     bindRail(el);
@@ -526,6 +557,14 @@
       { name: '地点与场所', ids: ['e-yc-haiyangguan', 'e-yc-yulin', 'e-yc-qifengsi'] },
       { name: '力量与载体', ids: ['e-wanyou'] },
     ],
+    '永夜诗系列': [
+      { name: '晶灰市 · 权力与系统', ids: ['e-yy-yihui', 'e-yy-shizheng', 'e-yy-jingwei', 'e-yy-huiguang', 'e-yy-xianzhi'] },
+      { name: '晶灰市 · 议员', ids: ['e-yy-sigma', 'e-yy-phi', 'e-yy-alpha', 'e-yy-anshun'] },
+      { name: '晶灰市 · 地点与物资', ids: ['e-yy-jinghui', 'e-yy-bowuguan', 'e-yy-caiqu', 'e-yy-shenqian', 'e-yy-baizhang', 'e-yy-heiyaoshi'] },
+      { name: '执勤局与外部势力', ids: ['e-yy-zhixingju', 'e-yy-kanzu', 'e-yy-zhen', 'e-yy-kanqi', 'e-yy-kanyin', 'e-yy-kanyi', 'e-yy-kansan', 'e-yy-zhenwu', 'e-yy-taiyi'] },
+      { name: '异常物品与概念', ids: ['e-yy-shiju', 'e-yy-bapian', 'e-yy-fujian', 'e-yy-tongdao', 'e-yy-xinyang', 'e-yy-fangkong', 'e-yy-huixing'] },
+      { name: '叙事诗与露娜城', ids: ['e-yy-kasili', 'e-yy-yongheng', 'e-yy-gaosi', 'e-yy-lukanu', 'e-yy-luna', 'e-yy-shengyue'] },
+    ],
   };
   function entCard(x) {
     return `<div class="entity-card">
@@ -590,6 +629,13 @@
     html += `<section class="series-section" id="en-异常克星系列">
       ${sectionHead('异常克星系列', '异常克星 · 角色与概念', '选手主持 / 论坛组织 / 神祇概念 / 力量载体', yc.length)}
       ${factionGrid(groupEntities(yc, '异常克星系列'))}
+    </section>`;
+
+    // 永夜诗：城、局与诗
+    const yy = items.filter(x => x.series === '永夜诗系列');
+    if (yy.length) html += `<section class="series-section" id="en-永夜诗系列">
+      ${sectionHead('永夜诗系列', '永夜诗 · 城、局与诗', '晶灰市政议会与市政中心 / 执勤局坎组与震小队 / 八篇叙事诗与露娜城', yy.length)}
+      ${factionGrid(groupEntities(yy, '永夜诗系列'))}
     </section>`;
 
     el.innerHTML = html;

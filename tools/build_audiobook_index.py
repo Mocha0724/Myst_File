@@ -196,7 +196,7 @@ function render() {
     const roles = it.roleText.length ? `<span class="tag gold" title="本片用到的音色角色">${it.roleText.join(' / ')}</span>` : '';
     const poster = it.poster ? ` poster="${sec.prefix}${it.poster}"` : '';
     return `<article class="card">
-      <div class="vid"><video controls preload="none" playsinline${poster} src="${sec.prefix}${it.rel}"></video>
+      <div class="vid"><video controls preload="metadata" playsinline${poster} src="${sec.prefix}${it.rel}"></video>
         ${it.no ? `<span class="no">第 ${Number(it.no)} 篇</span>` : ''}</div>
       <div class="body">
         <h2>${esc(it.title)}</h2>
@@ -250,7 +250,8 @@ def page_html(title, sections, extra_note, links):
 <p class="note">%s</p>
 <div class="grid" id="grid"></div>
 <footer>提示：这里只列出本机 <code>renders/</code> 与 <code>renders_say/</code> 下的成片，未上传到在线站点；视频文件不随仓库发布。<br>
-也可直接在浏览器打开 <code>http://localhost:8765/renders/index.html</code>（在工作区根目录运行 <code>python3 -m http.server 8765</code>）。</footer>
+若进度条无法拖动（<code>file://</code> 直开时浏览器常不允许拖动），请双击工作区根目录的 <code>有声读物目录.command</code>：
+它会用 <code>tools/audiobook_server.py</code> 起一个只监听本机的分段服务再打开本页，拖动/跳转即恢复正常。</footer>
 </div><script>%s</script></body></html>
 """ % (title, CSS, title, stat, extra_note, js)
 
